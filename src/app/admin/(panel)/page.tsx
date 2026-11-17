@@ -5,6 +5,7 @@ import { ArrowRightIcon, MailIcon, PencilIcon, PlusIcon } from "@/components/ico
 import { formatDate } from "@/lib/format";
 import { getInboxStats, listMessages } from "@/lib/messages";
 import { getNewsStats, listNews } from "@/lib/news";
+import { getProductCount } from "@/lib/products";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,10 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminDashboardPage() {
-  const [stats, inbox, recentNews, recentMessages] = await Promise.all([
+  const [stats, inbox, productCount, recentNews, recentMessages] = await Promise.all([
     getNewsStats(),
     getInboxStats(),
+    getProductCount(),
     listNews({ status: "all", limit: 5 }),
     listMessages(4),
   ]);
@@ -40,6 +42,12 @@ export default async function AdminDashboardPage() {
       href: "/admin/berita",
     },
     {
+      label: "Produk",
+      value: productCount,
+      note: "Tampil di katalog publik",
+      href: "/admin/produk",
+    },
+    {
       label: "Pesan masuk",
       value: inbox.messages,
       note: `${inbox.subscribers} alamat di daftar catatan`,
@@ -54,7 +62,8 @@ export default async function AdminDashboardPage() {
           <p className="text-xs font-semibold text-copper">Ringkasan</p>
           <h1 className="mt-2 text-3xl font-bold tracking-[-0.04em] sm:text-4xl">Ruang kerja NEXA.</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            Kelola berita yang tampil di situs, periksa pesan, dan lihat isi daftar catatan.
+            Kelola berita dan produk yang tampil di situs, periksa pesan, dan lihat isi daftar
+            catatan.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -69,7 +78,7 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((card) => (
           <Link
             key={card.label}

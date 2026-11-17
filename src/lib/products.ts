@@ -1,4 +1,9 @@
-import { dbAll, dbGet } from "@/lib/db";
+import { dbAll, dbGet, dbRun } from "@/lib/db";
+import { PRODUCT_CATEGORIES, type ProductStock } from "@/lib/product-form";
+import { slugify, uniqueProductSlug } from "@/lib/slug";
+
+export { PRODUCT_CATEGORIES };
+export type { ProductStock };
 
 export type Product = {
   id: number;
@@ -8,7 +13,21 @@ export type Product = {
   summary: string;
   description: string;
   price: number;
-  stock: "Tersedia" | "Pre-order" | "Habis";
+  stock: ProductStock;
+  image: string;
+  specs: Record<string, string>;
+  featured: boolean;
+  sortOrder: number;
+};
+
+export type ProductInput = {
+  name: string;
+  slug?: string;
+  category: string;
+  summary: string;
+  description: string;
+  price: number;
+  stock: ProductStock;
   image: string;
   specs: Record<string, string>;
   featured: boolean;
@@ -23,11 +42,16 @@ type ProductRow = {
   summary: string;
   description: string;
   price: number;
-  stock: Product["stock"];
+  stock: ProductStock;
   image: string;
   specs: string;
   featured: number;
   sort_order: number;
+};
+
+export type ProductFilters = {
+  category?: string;
+  query?: string;
 };
 
 function mapProduct(row: ProductRow): Product {
@@ -54,23 +78,45 @@ function mapProduct(row: ProductRow): Product {
   };
 }
 
-export const PRODUCT_CATEGORIES = [
-  "Rumah & Gedung",
-  "Pertanian",
-  "Industri",
-  "Edukasi & Maker",
-] as const;
+function productWhere({ category, query }: ProductFilters) {
+  const clauses: string[] = [];
+  const params: string[] = [];
 
-export async function listProducts(category?: string): Promise<Product[]> {
-  const rows = category
-    ? await dbAll<ProductRow>(
-        "SELECT * FROM products WHERE category = ? ORDER BY sort_order ASC, name ASC",
-        [category],
-      )
-    : await dbAll<ProductRow>(
-        "SELECT * FROM products ORDER BY sort_order ASC, name ASC",
-      );
+  if (category) {
+    clauses.push("category = ?");
+    params.push(category);
+  }
+  if (query) {
+    clauses.push("(name LIKE ? OR summary LIKE ? OR description LIKE ?)");
+    const needle = `%${query}%`;
+    params.push(needle, needle, needle);
+  }
+
+  return {
+    sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "",
+    params,
+  };
+}
+
+export async function listProducts(
+  options: string | ProductFilters = {},
+): Promise<Product[]> {
+  const filters = typeof options === "string" ? { category: options } : options;
+  const { sql, params } = productWhere(filters);
+  const rows = await dbAll<ProductRow>(
+    `SELECT * FROM products ${sql} ORDER BY sort_order ASC, name ASC`,
+    params,
+  );
   return rows.map(mapProduct);
+}
+
+export async function countProducts(filters: ProductFilters = {}) {
+  const { sql, params } = productWhere(filters);
+  const row = await dbGet<{ total: number }>(
+    `SELECT COUNT(*) AS total FROM products ${sql}`,
+    params,
+  );
+  return Number(row?.total ?? 0);
 }
 
 export async function featuredProducts(limit = 4): Promise<Product[]> {
@@ -88,6 +134,11 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   return row ? mapProduct(row) : null;
 }
 
+export async function getProductById(id: number): Promise<Product | null> {
+  const row = await dbGet<ProductRow>("SELECT * FROM products WHERE id = ?", [id]);
+  return row ? mapProduct(row) : null;
+}
+
 export async function getProductCategories() {
   return dbAll<{ category: string; total: number }>(
     "SELECT category, COUNT(*) AS total FROM products GROUP BY category ORDER BY category ASC",
@@ -97,4 +148,71 @@ export async function getProductCategories() {
 export async function getProductCount() {
   const row = await dbGet<{ total: number }>("SELECT COUNT(*) AS total FROM products");
   return Number(row?.total ?? 0);
+}
+
+export async function getNextProductSortOrder() {
+  const row = await dbGet<{ next: number }>(
+    "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM products",
+  );
+  return Number(row?.next ?? 1);
+}
+
+export async function createProduct(input: ProductInput) {
+  const slug = await uniqueProductSlug(input.slug?.trim() || slugify(input.name));
+
+  const result = await dbRun(
+    `INSERT INTO products
+      (name, slug, category, summary, description, price, stock, image, specs, featured, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.name,
+      slug,
+      input.category,
+      input.summary,
+      input.description,
+      input.price,
+      input.stock,
+      input.image,
+      JSON.stringify(input.specs),
+      input.featured ? 1 : 0,
+      input.sortOrder,
+    ],
+  );
+
+  return Number(result.lastInsertRowid);
+}
+
+export async function updateProduct(id: number, input: ProductInput) {
+  const current = await getProductById(id);
+  if (!current) return false;
+
+  const slug = await uniqueProductSlug(input.slug?.trim() || slugify(input.name), id);
+
+  await dbRun(
+    `UPDATE products SET
+      name = ?, slug = ?, category = ?, summary = ?, description = ?,
+      price = ?, stock = ?, image = ?, specs = ?, featured = ?, sort_order = ?
+     WHERE id = ?`,
+    [
+      input.name,
+      slug,
+      input.category,
+      input.summary,
+      input.description,
+      input.price,
+      input.stock,
+      input.image,
+      JSON.stringify(input.specs),
+      input.featured ? 1 : 0,
+      input.sortOrder,
+      id,
+    ],
+  );
+
+  return true;
+}
+
+export async function deleteProduct(id: number) {
+  const result = await dbRun("DELETE FROM products WHERE id = ?", [id]);
+  return result.changes > 0;
 }

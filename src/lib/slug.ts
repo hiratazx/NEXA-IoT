@@ -25,3 +25,19 @@ export async function uniqueNewsSlug(base: string, excludeId?: number) {
     counter += 1;
   }
 }
+
+export async function uniqueProductSlug(base: string, excludeId?: number) {
+  const root = base || "produk";
+  let candidate = root;
+  let counter = 2;
+
+  while (true) {
+    const row = await dbGet<{ id: number }>(
+      "SELECT id FROM products WHERE slug = ? AND id != ?",
+      [candidate, excludeId ?? -1],
+    );
+    if (!row) return candidate;
+    candidate = `${root}-${counter}`;
+    counter += 1;
+  }
+}

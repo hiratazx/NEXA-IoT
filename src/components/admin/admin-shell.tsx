@@ -7,7 +7,7 @@ import { logoutAction } from "@/app/admin/actions";
 import { BrandMark } from "@/components/brand";
 import { CloseIcon, MenuIcon } from "@/components/icons";
 
-type Counts = { news: number; inbox: number };
+type Counts = { news: number; products: number; inbox: number };
 
 const groups = [
   {
@@ -16,6 +16,8 @@ const groups = [
       { href: "/admin", label: "Ringkasan", count: null },
       { href: "/admin/berita", label: "Berita", count: "news" as const },
       { href: "/admin/berita/baru", label: "Tulis berita", count: null },
+      { href: "/admin/produk", label: "Produk", count: "products" as const },
+      { href: "/admin/produk/baru", label: "Tambah produk", count: null },
     ],
   },
   {
@@ -31,6 +33,9 @@ function isActive(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin";
   if (href === "/admin/berita") {
     return pathname === "/admin/berita" || (pathname.startsWith("/admin/berita/") && pathname !== "/admin/berita/baru");
+  }
+  if (href === "/admin/produk") {
+    return pathname === "/admin/produk" || (pathname.startsWith("/admin/produk/") && pathname !== "/admin/produk/baru");
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }

@@ -1,33 +1,55 @@
 import { AlertIcon, CheckIcon } from "@/components/icons";
 
-const messages: Record<string, string> = {
-  dibuat: "Berita baru berhasil disimpan.",
-  diperbarui: "Perubahan berita berhasil disimpan.",
-  dihapus: "Berita berhasil dihapus.",
+type Entity = "berita" | "produk";
+
+const messages: Record<Entity, Record<string, string>> = {
+  berita: {
+    dibuat: "Berita baru berhasil disimpan.",
+    diperbarui: "Perubahan berita berhasil disimpan.",
+    dihapus: "Berita berhasil dihapus.",
+  },
+  produk: {
+    dibuat: "Produk baru berhasil disimpan.",
+    diperbarui: "Perubahan produk berhasil disimpan.",
+    dihapus: "Produk berhasil dihapus.",
+  },
 };
 
-const errors: Record<string, string> = {
-  "tidak-ditemukan": "Berita yang diminta tidak ditemukan. Mungkin sudah dihapus.",
+const errors: Record<Entity, Record<string, string>> = {
+  berita: {
+    "tidak-ditemukan": "Berita yang diminta tidak ditemukan. Mungkin sudah dihapus.",
+  },
+  produk: {
+    "tidak-ditemukan": "Produk yang diminta tidak ditemukan. Mungkin sudah dihapus.",
+  },
 };
 
-export function AdminFlash({ ok, error }: { ok?: string; error?: string }) {
-  if (ok && messages[ok]) {
+export function AdminFlash({
+  ok,
+  error,
+  entity = "berita",
+}: {
+  ok?: string;
+  error?: string;
+  entity?: Entity;
+}) {
+  if (ok && messages[entity][ok]) {
     return (
       <div className="flex items-start gap-2 border border-ink/15 bg-ink/5 p-3 text-sm" role="status">
         <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-copper" />
-        <span>{messages[ok]}</span>
+        <span>{messages[entity][ok]}</span>
       </div>
     );
   }
 
-  if (error && errors[error]) {
+  if (error && errors[entity][error]) {
     return (
       <div
         className="flex items-start gap-2 border border-[#8c2410]/30 bg-[#8c2410]/5 p-3 text-sm text-[#8c2410]"
         role="alert"
       >
         <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{errors[error]}</span>
+        <span>{errors[entity][error]}</span>
       </div>
     );
   }
