@@ -1,3 +1,6 @@
+const WITA_TIME_ZONE = "Asia/Makassar";
+const WITA_OFFSET_MS = 8 * 60 * 60 * 1000;
+
 export function formatDate(value: string | null | undefined, withTime = false) {
   if (!value) return "-";
   const date = new Date(value);
@@ -7,7 +10,7 @@ export function formatDate(value: string | null | undefined, withTime = false) {
     month: "long",
     year: "numeric",
     ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
-    timeZone: "Asia/Jakarta",
+    timeZone: WITA_TIME_ZONE,
   }).format(date);
 }
 
@@ -28,6 +31,8 @@ export function toDatetimeLocal(value: string | null | undefined) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
+  // WITA tidak memakai DST, jadi pergeseran tetap aman di server UTC.
+  const shifted = new Date(date.getTime() + WITA_OFFSET_MS);
   const pad = (part: number) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
 }

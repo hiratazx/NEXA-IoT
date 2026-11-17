@@ -43,9 +43,9 @@ export function SiteHeader() {
     <header className="border-b border-line bg-paper">
       <div className="border-b border-line/80 bg-ink text-paper">
         <div className="container-page flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-1.5 text-[0.72rem]">
-          <p>Kirim dari Bandung, Senin sampai Sabtu.</p>
-          <a className="link-underline hidden sm:inline" href="mailto:halo@nexa-iot.example">
-            halo@nexa-iot.example
+          <p>Kirim dari Denpasar, Senin sampai Sabtu.</p>
+          <a className="link-underline hidden sm:inline" href="mailto:nexa@hiratazx.dev">
+            nexa@hiratazx.dev
           </a>
         </div>
       </div>

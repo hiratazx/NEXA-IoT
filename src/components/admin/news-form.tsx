@@ -334,7 +334,7 @@ export function NewsForm({ mode, id, initial, publicHref }: Props) {
 
             <div>
               <label htmlFor="news-published" className="field-label">
-                Tanggal terbit
+                Tanggal terbit (WITA)
               </label>
               <input
                 id="news-published"
@@ -352,7 +352,7 @@ export function NewsForm({ mode, id, initial, publicHref }: Props) {
                 </p>
               ) : (
                 <p id="news-published-hint" className="field-hint">
-                  Kosongkan untuk memakai waktu sekarang saat diterbitkan.
+                  Waktu diisi dalam WITA. Kosongkan untuk memakai waktu sekarang saat diterbitkan.
                 </p>
               )}
             </div>

@@ -47,15 +47,15 @@ export function SiteFooter() {
           <h2 className="text-xs font-semibold text-paper/55">Hubungi</h2>
           <ul className="mt-4 space-y-3 text-sm text-paper/80">
             <li>
-              <a className="link-underline" href="mailto:halo@nexa-iot.example">
-                halo@nexa-iot.example
+              <a className="link-underline" href="mailto:nexa@hiratazx.dev">
+                nexa@hiratazx.dev
               </a>
             </li>
-            <li>Bandung, Jawa Barat</li>
-            <li>Senin sampai Sabtu, 09.00 sampai 17.00 WIB</li>
+            <li>Denpasar, Bali</li>
+            <li>Senin sampai Sabtu, 09.00 sampai 17.00 WITA</li>
           </ul>
           <p className="mt-5 text-xs leading-relaxed text-paper/55">
-            Alamat email dan jam layanan di atas adalah placeholder demo.
+            Jam layanan di atas adalah jadwal contoh.
           </p>
         </div>
       </div>
