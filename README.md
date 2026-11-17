@@ -156,7 +156,8 @@ Tombol di atas melakukan tiga hal dalam satu alur:
 3. Menyuntikkan `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` ke project.
 
 Saat diminta, isi `ADMIN_PASSWORD` dengan kata sandi pilihan. Vercel juga bisa meminta konfirmasi
-integrasi Turso Cloud sebelum project dibuat.
+integrasi Turso Cloud sebelum project dibuat. Repositori sumber harus dapat diakses publik agar
+Vercel bisa menyalinnya tanpa izin tambahan.
 
 Setelah deploy selesai:
 
