@@ -41,7 +41,8 @@ export default async function AdminLoginPage() {
               </h1>
               <p className="mt-5 text-sm leading-relaxed text-paper/65">
                 Halaman ini hanya dibuka lewat URL. Tidak ada tombol menuju admin di situs publik.
-                Sesi berakhir otomatis setelah 8 jam.
+                Setiap admin memakai email dan kata sandinya sendiri; sesi berakhir otomatis
+                setelah 8 jam.
               </p>
             </div>
             <p className="text-xs text-paper/40">NEXA IoT, demo tugas kuliah.</p>
@@ -56,10 +57,10 @@ export default async function AdminLoginPage() {
               <span className="text-[0.65rem] font-medium tracking-[0.08em] text-muted">ADMIN</span>
             </div>
             <p className="mt-8 text-xs font-semibold text-copper lg:mt-0">Masuk admin</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-[-0.04em]">Kata sandi diperlukan.</h2>
+            <h2 className="mt-2 text-3xl font-bold tracking-[-0.04em]">Akun admin diperlukan.</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              Masukkan kata sandi admin untuk membuka daftar berita, formulir tulis, dan pesan
-              masuk.
+              Masuk dengan email dan kata sandi akun admin. Akun baru hanya bisa dibuat oleh
+              superuser lewat panel admin.
             </p>
 
             <div className="mt-7">
@@ -67,8 +68,8 @@ export default async function AdminLoginPage() {
             </div>
 
             <p className="mt-6 text-xs leading-relaxed text-muted">
-              Kredensial demo tercatat di README proyek. Ganti nilai ADMIN_PASSWORD sebelum
-              menjalankan di lingkungan lain.
+              Akun superuser pertama dibuat dari variabel ADMIN_EMAIL dan ADMIN_PASSWORD saat
+              database masih kosong. Ganti kata sandinya lewat menu Akun setelah masuk.
             </p>
             <Link href="/" className="link-underline mt-4 inline-flex min-h-11 items-center text-sm font-semibold">
               Kembali ke situs
