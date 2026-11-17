@@ -236,8 +236,8 @@ output `standalone`. Build membutuhkan koneksi internet untuk mengunduh dependen
 | Perintah          | Fungsi                                             |
 | ----------------- | -------------------------------------------------- |
 | `npm run dev`     | Server pengembangan di port 3000                   |
-| `npm run build`   | Build produksi                                     |
-| `npm start`       | Menjalankan hasil build                            |
+| `npm run build`   | Build produksi dan menyiapkan output standalone     |
+| `npm start`       | Menjalankan `standalone/server.js` hasil build      |
 | `npm run lint`    | Menjalankan ESLint                                 |
 | `npm run db:seed` | Membuat skema dan mengisi data contoh bila kosong  |
 | `npm run db:reset`| Menghapus database lokal                           |
