@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+data/*.db
+data/*.db-shm
+data/*.db-wal
+.env
+.env.local
+*.log
+.DS_Store
+Thumbs.db
+.agents/
+.opencode/
+.gemini/
+AGENTS.md
+GEMINI.md
