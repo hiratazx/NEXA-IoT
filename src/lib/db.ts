@@ -77,11 +77,36 @@ async function ensureFirstSuperuser(driver: Driver) {
   }
 }
 
-async function createRemoteDriver(): Promise<Driver> {
-  const url = process.env.TURSO_DATABASE_URL?.trim();
-  const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
+/**
+ * Integrasi Turso di Vercel bisa menyisipkan prefix pada nama env, misalnya
+ * NEXA_TURSO_DATABASE_URL. Nama tanpa prefix tetap diutamakan, lalu dicari
+ * variabel lain yang berakhiran sama (VARIAN_PREFIX_TERPANJANG dulu).
+ */
+function findEnv(name: string) {
+  const direct = process.env[name]?.trim();
+  if (direct) return direct;
 
-  if (!url) throw new Error("TURSO_DATABASE_URL tidak diatur.");
+  const suffix = `_${name}`;
+  const matches = Object.keys(process.env)
+    .filter((key) => key.endsWith(suffix) && process.env[key]?.trim())
+    .sort((a, b) => a.length - b.length);
+
+  return matches.length > 0 ? process.env[matches[0]]!.trim() : "";
+}
+
+function tursoDatabaseUrl() {
+  return findEnv("TURSO_DATABASE_URL");
+}
+
+async function createRemoteDriver(): Promise<Driver> {
+  const url = tursoDatabaseUrl();
+  const authToken = findEnv("TURSO_AUTH_TOKEN");
+
+  if (!url) {
+    throw new Error(
+      "TURSO_DATABASE_URL tidak diatur. Hubungkan database Turso lewat Vercel Marketplace.",
+    );
+  }
   if (!authToken) {
     throw new Error("TURSO_AUTH_TOKEN wajib diisi saat memakai database Turso.");
   }
@@ -115,7 +140,7 @@ async function createRemoteDriver(): Promise<Driver> {
 }
 
 function createDriver() {
-  if (process.env.TURSO_DATABASE_URL) return createRemoteDriver();
+  if (tursoDatabaseUrl()) return createRemoteDriver();
   if (process.env.VERCEL) {
     throw new Error(
       "TURSO_DATABASE_URL tidak tersedia. Hubungkan database Turso lewat Vercel Marketplace.",

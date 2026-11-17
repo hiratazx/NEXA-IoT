@@ -165,6 +165,10 @@ diganti, jalankan skrip dengan variabel yang sama di shell, misalnya
 Bila `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` diisi, aplikasi memakai Turso dan mengabaikan
 `DATABASE_PATH`. Tanpa keduanya, aplikasi memakai file SQLite lokal.
 
+Integrasi Turso di Vercel boleh menambahkan prefix nama env, misalnya `NEXA_TURSO_DATABASE_URL`.
+Aplikasi tetap menemukannya: nama tanpa prefix diutamakan, lalu variabel apa pun yang berakhiran
+`_TURSO_DATABASE_URL` atau `_TURSO_AUTH_TOKEN`.
+
 ## Deploy ke Vercel
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhiratazx%2FNEXA-IoT&project-name=nexa-iot&repository-name=nexa-iot&env=ADMIN_EMAIL&env=ADMIN_PASSWORD&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22database%22%2C%22integrationSlug%22%3A%22tursocloud%22%7D%5D)
