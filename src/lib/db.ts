@@ -106,6 +106,17 @@ function postgresUrl(raw: string) {
   }
 }
 
+/**
+ * Aiven free hanya memberi 20 koneksi dan tanpa PgBouncer. Vercel bisa membuat
+ * banyak instance fungsi, jadi satu koneksi per instance adalah batas aman.
+ * Naikkan lewat PG_POOL_MAX hanya setelah memakai connection pool Aiven.
+ */
+function poolMax() {
+  const parsed = Number(process.env.PG_POOL_MAX);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return Math.min(Math.floor(parsed), 5);
+}
+
 async function createPostgresDriver(): Promise<Driver> {
   const url = databaseUrl();
   if (!url) {
@@ -119,8 +130,8 @@ async function createPostgresDriver(): Promise<Driver> {
   const pool = new Pool({
     connectionString: postgresUrl(url),
     application_name: "nexa-iot",
-    max: 3,
-    idleTimeoutMillis: 10_000,
+    max: poolMax(),
+    idleTimeoutMillis: 5_000,
     connectionTimeoutMillis: 10_000,
     allowExitOnIdle: true,
   });

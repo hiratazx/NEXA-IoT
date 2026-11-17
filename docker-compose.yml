@@ -9,6 +9,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-nexa-admin-lokal}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-ganti-string-acak-ini-sebelum-dipakai}
       DATABASE_URL: ${DATABASE_URL:?Isi DATABASE_URL Postgres di .env lebih dahulu}
+      PG_POOL_MAX: ${PG_POOL_MAX:-1}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     restart: unless-stopped
     healthcheck:

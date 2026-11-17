@@ -170,6 +170,7 @@ Salin `.env.example` menjadi `.env.local`, lalu isi `DATABASE_URL`.
 | `ADMIN_EMAIL`          | `superuser@nexa.local` | Email superuser pertama. Dipakai sekali saat tabel admin masih kosong |
 | `ADMIN_PASSWORD`       | `nexa-admin` lokal     | Kata sandi superuser pertama. Minimal 10 karakter                   |
 | `ADMIN_SESSION_SECRET` | turunan password       | Kunci tanda tangan cookie sesi                                      |
+| `PG_POOL_MAX`          | `1`                    | Maksimal koneksi PostgreSQL per instance aplikasi                   |
 | `COOKIE_SECURE`        | `false`                | Set `true` jika situs lokal diakses lewat HTTPS                     |
 
 Next.js membaca `.env.local` otomatis. Skrip CLI juga membacanya lewat `scripts/env.mjs`, dengan
@@ -216,6 +217,49 @@ dipakai tanpa memasang CA manual. Host `localhost` tidak dipaksa memakai TLS.
 Bila service memakai filter alamat IP, Vercel tidak bisa dipakai dengan daftar IP tetap karena
 alamat keluar fungsi Vercel berubah. Untuk demo, longgarkan filter atau matikan pembatasan IP, lalu
 andalkan TLS dan kata sandi yang kuat. Jangan pakai database yang sama untuk data sensitif.
+
+### Batas koneksi Aiven
+
+Paket gratis Aiven membatasi `max_connections` ke 20 dan tidak menyediakan PgBouncer. Vercel dapat
+membuat banyak instance fungsi, dan setiap instance bisa membuka koneksi sendiri. Bila semua slot
+terpakai, halaman gagal dengan pesan:
+
+```text
+remaining connection slots are reserved for roles with the SUPERUSER attribute
+```
+
+Aplikasi memakai satu koneksi per instance secara default (`PG_POOL_MAX=1`) dan menutup koneksi
+menganggur setelah 5 detik. Untuk situs demo dengan lalu lintas kecil, ini biasanya cukup.
+
+Bila error muncul lagi:
+
+1. Buka **PG Studio → SQL editor** di Aiven, lalu periksa koneksi yang menganggur:
+
+   ```sql
+   SELECT pid, usename, application_name, client_addr, state,
+          now() - state_change AS idle_for
+   FROM pg_stat_activity
+   WHERE backend_type = 'client backend'
+   ORDER BY idle_for DESC;
+   ```
+
+2. Hentikan koneksi menganggur selain sesi SQL editor:
+
+   ```sql
+   SELECT pg_terminate_backend(pid)
+   FROM pg_stat_activity
+   WHERE backend_type = 'client backend'
+     AND pid <> pg_backend_pid()
+     AND state = 'idle'
+     AND state_change < now() - interval '30 seconds';
+   ```
+
+3. Tutup sesi `psql`, DBeaver, atau panel lain yang tidak dipakai.
+4. Redeploy Vercel agar instance lama diganti.
+
+Untuk lalu lintas yang lebih besar, naikkan paket Aiven ke Startup, buat **Connection pool**, lalu
+pakai URI PgBouncer dari **Connect → Connection pools** sebagai `DATABASE_URL`. Jangan menaikkan
+`PG_POOL_MAX` tanpa pooler karena justru mempercepat habisnya slot.
 
 ## Deploy ke Vercel
 
@@ -497,6 +541,7 @@ ADMIN_EMAIL=superuser@nexa.local
 ADMIN_PASSWORD=ganti-kata-sandi-ini
 ADMIN_SESSION_SECRET=ganti-dengan-string-acak-yang-panjang
 DATABASE_URL=postgres://avnadmin:password@host:port/defaultdb?sslmode=require
+PG_POOL_MAX=1
 COOKIE_SECURE=false
 ```
 
