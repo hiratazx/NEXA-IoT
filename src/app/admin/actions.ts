@@ -2,7 +2,35 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { checkPassword, clearAdminSession, createAdminSession, requireAdmin, verifyAdminSession } from "@/lib/auth";
+import {
+  authenticateAdmin,
+  countSuperusers,
+  createAdmin,
+  deleteAdmin,
+  findAdminByEmail,
+  getAdminById,
+  getAdminSessionRecord,
+  setAdminPassword,
+  updateAdmin,
+  verifyAdminPassword,
+} from "@/lib/admins";
+import {
+  isAdminRole,
+  isValidEmail,
+  normalizeEmail,
+  passwordProblem,
+  type AdminFormState,
+  type AdminFormValues,
+  type AdminRole,
+  type PasswordFormState,
+} from "@/lib/admin-form";
+import {
+  clearAdminSession,
+  createAdminSession,
+  requireAdmin,
+  requireSuperuser,
+  verifyAdminSession,
+} from "@/lib/auth";
 import { createNews, deleteNews, NEWS_CATEGORIES, updateNews } from "@/lib/news";
 import type { LoginState, NewsFormState, NewsFormValues } from "@/lib/news-form";
 import {
@@ -25,15 +53,26 @@ export async function loginAction(
 ): Promise<LoginState> {
   if (await verifyAdminSession()) redirect("/admin");
 
+  const email = normalizeEmail(String(formData.get("email") || ""));
   const password = String(formData.get("password") || "");
-  if (!password) return { error: "Kata sandi wajib diisi." };
 
-  if (!checkPassword(password)) {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    return { error: "Kata sandi tidak cocok." };
+  const fieldErrors: NonNullable<LoginState>["fieldErrors"] = {};
+  if (!email) fieldErrors.email = "Email wajib diisi.";
+  else if (!isValidEmail(email)) fieldErrors.email = "Format email belum benar.";
+  if (!password) fieldErrors.password = "Kata sandi wajib diisi.";
+
+  if (fieldErrors.email || fieldErrors.password) {
+    return { fieldErrors, email };
   }
 
-  await createAdminSession();
+  const result = await authenticateAdmin(email, password);
+
+  if (result.status !== "ok") {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return { error: "Email atau kata sandi tidak cocok.", email };
+  }
+
+  await createAdminSession(result.admin.id, result.sessionVersion);
   redirect("/admin");
 }
 
@@ -386,4 +425,167 @@ export async function deleteProductAction(id: number) {
   const deleted = await deleteProduct(id);
   revalidateProduct(current?.slug);
   redirect(deleted ? "/admin/produk?ok=dihapus" : "/admin/produk?error=tidak-ditemukan");
+}
+
+function parseAdminForm(formData: FormData): {
+  input?: { email: string; name: string; role: AdminRole };
+  password: string;
+  fieldErrors: NonNullable<NonNullable<AdminFormState>["fieldErrors"]>;
+  values: AdminFormValues;
+} {
+  const email = normalizeEmail(String(formData.get("email") || ""));
+  const name = String(formData.get("name") || "").trim();
+  const roleRaw = String(formData.get("role") || "admin");
+  const password = String(formData.get("password") || "");
+  const role: AdminRole = isAdminRole(roleRaw) ? roleRaw : "admin";
+
+  const fieldErrors: NonNullable<NonNullable<AdminFormState>["fieldErrors"]> = {};
+  if (!email) fieldErrors.email = "Email wajib diisi.";
+  else if (!isValidEmail(email)) fieldErrors.email = "Format email belum benar.";
+  if (name.length > 80) fieldErrors.name = "Nama maksimal 80 karakter.";
+
+  return { password, fieldErrors, values: { email, name, role } };
+}
+
+export async function createAdminAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  await requireSuperuser();
+  const parsed = parseAdminForm(formData);
+
+  if (!parsed.fieldErrors.email && (await findAdminByEmail(parsed.values.email))) {
+    parsed.fieldErrors.email = "Email ini sudah dipakai admin lain.";
+  }
+  const passwordIssue = passwordProblem(parsed.password);
+  if (passwordIssue) parsed.fieldErrors.password = passwordIssue;
+
+  if (Object.keys(parsed.fieldErrors).length > 0) {
+    return {
+      error: "Periksa kembali isian yang ditandai.",
+      fieldErrors: parsed.fieldErrors,
+      values: parsed.values,
+    };
+  }
+
+  await createAdmin({
+    email: parsed.values.email,
+    name: parsed.values.name,
+    role: parsed.values.role,
+    password: parsed.password,
+  });
+  revalidatePath("/admin/kelola-admin");
+  redirect("/admin/kelola-admin?ok=dibuat");
+}
+
+export async function updateAdminAction(
+  id: number,
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const session = await requireSuperuser();
+  const current = await getAdminById(id);
+  if (!current) redirect("/admin/kelola-admin?error=tidak-ditemukan");
+
+  const parsed = parseAdminForm(formData);
+  const duplicate = parsed.values.email ? await findAdminByEmail(parsed.values.email) : undefined;
+  if (duplicate && duplicate.id !== id) {
+    parsed.fieldErrors.email = "Email ini sudah dipakai admin lain.";
+  }
+  if (current.id === session.admin.id && parsed.values.role !== current.role) {
+    parsed.fieldErrors.role = "Anda tidak bisa mengubah peran akun sendiri.";
+  }
+  if (current.role === "superuser" && parsed.values.role === "admin") {
+    const others = await countSuperusers(id);
+    if (others === 0) {
+      parsed.fieldErrors.role = "Harus ada minimal satu superuser. Angkat superuser lain dulu.";
+    }
+  }
+
+  if (Object.keys(parsed.fieldErrors).length > 0) {
+    return {
+      error: "Periksa kembali isian yang ditandai.",
+      fieldErrors: parsed.fieldErrors,
+      values: parsed.values,
+    };
+  }
+
+  await updateAdmin(id, parsed.values);
+  revalidatePath("/admin/kelola-admin");
+  redirect("/admin/kelola-admin?ok=diperbarui");
+}
+
+export async function resetAdminPasswordAction(
+  id: number,
+  _previous: PasswordFormState,
+  formData: FormData,
+): Promise<PasswordFormState> {
+  await requireSuperuser();
+  const admin = await getAdminById(id);
+  if (!admin) redirect("/admin/kelola-admin?error=tidak-ditemukan");
+
+  const password = String(formData.get("password") || "");
+  const confirmPassword = String(formData.get("confirmPassword") || "");
+  const fieldErrors: NonNullable<PasswordFormState>["fieldErrors"] = {};
+  const issue = passwordProblem(password);
+  if (issue) fieldErrors.password = issue;
+  if (password !== confirmPassword) fieldErrors.confirmPassword = "Ulangan kata sandi belum sama.";
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return { error: "Periksa kembali isian yang ditandai.", fieldErrors };
+  }
+
+  await setAdminPassword(id, password);
+  revalidatePath("/admin/kelola-admin");
+  redirect("/admin/kelola-admin?ok=kata-sandi");
+}
+
+export async function deleteAdminAction(id: number) {
+  const session = await requireSuperuser();
+  const target = await getAdminById(id);
+  if (!target) redirect("/admin/kelola-admin?error=tidak-ditemukan");
+
+  if (target.id === session.admin.id) {
+    redirect("/admin/kelola-admin?error=akun-sendiri");
+  }
+  if (target.role === "superuser" && (await countSuperusers(id)) === 0) {
+    redirect("/admin/kelola-admin?error=superuser-terakhir");
+  }
+
+  const deleted = await deleteAdmin(id);
+  revalidatePath("/admin/kelola-admin");
+  redirect(deleted ? "/admin/kelola-admin?ok=dihapus" : "/admin/kelola-admin?error=tidak-ditemukan");
+}
+
+export async function changeOwnPasswordAction(
+  _previous: PasswordFormState,
+  formData: FormData,
+): Promise<PasswordFormState> {
+  const session = await requireAdmin();
+  const currentPassword = String(formData.get("currentPassword") || "");
+  const password = String(formData.get("password") || "");
+  const confirmPassword = String(formData.get("confirmPassword") || "");
+
+  const fieldErrors: NonNullable<PasswordFormState>["fieldErrors"] = {};
+  if (!currentPassword) fieldErrors.currentPassword = "Kata sandi lama wajib diisi.";
+  const issue = passwordProblem(password);
+  if (issue) fieldErrors.password = issue;
+  if (password !== confirmPassword) fieldErrors.confirmPassword = "Ulangan kata sandi belum sama.";
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return { error: "Periksa kembali isian yang ditandai.", fieldErrors };
+  }
+
+  if (!(await verifyAdminPassword(session.admin.id, currentPassword))) {
+    return {
+      error: "Kata sandi lama tidak cocok.",
+      fieldErrors: { currentPassword: "Kata sandi lama tidak cocok." },
+    };
+  }
+
+  await setAdminPassword(session.admin.id, password);
+  // Versi sesi naik saat reset, jadi sesi saat ini perlu diperbarui agar tidak ikut keluar.
+  const fresh = await getAdminSessionRecord(session.admin.id);
+  await createAdminSession(session.admin.id, fresh?.sessionVersion ?? 1);
+  redirect("/admin/akun?ok=kata-sandi");
 }

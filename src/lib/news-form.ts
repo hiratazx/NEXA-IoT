@@ -29,4 +29,6 @@ export type NewsFormState = {
 
 export type LoginState = {
   error?: string;
+  fieldErrors?: Partial<Record<"email" | "password", string>>;
+  email?: string;
 } | null;

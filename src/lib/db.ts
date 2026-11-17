@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { bootstrapSuperuser } from "@/lib/admins";
 import { seedIfEmpty } from "@/lib/seed";
 
 export type DbParam = string | number | null | bigint | Uint8Array;
@@ -15,7 +16,11 @@ interface Driver {
   run(sql: string, params?: DbParam[]): Promise<RunResult>;
 }
 
-const globalForDb = globalThis as unknown as { nexaDb?: Promise<Driver> };
+const globalForDb = globalThis as unknown as {
+  nexaDb?: Promise<Driver>;
+  // Driver sementara yang dipakai saat bootstrap superuser sebelum cache utama siap.
+  bootstrapDriver?: Driver;
+};
 
 function projectRoot() {
   const cwd = process.cwd();
@@ -40,7 +45,7 @@ async function createLocalDriver(): Promise<Driver> {
   database.exec("PRAGMA busy_timeout = 5000");
   database.exec(schemaSql());
 
-  return {
+  const localDriver: Driver = {
     async all<T>(sql: string, params: DbParam[] = []) {
       return database.prepare(sql).all(...params) as T[];
     },
@@ -55,6 +60,21 @@ async function createLocalDriver(): Promise<Driver> {
       };
     },
   };
+
+  await ensureFirstSuperuser(localDriver);
+  return localDriver;
+}
+
+async function ensureFirstSuperuser(driver: Driver) {
+  const previous = globalForDb.bootstrapDriver;
+  globalForDb.bootstrapDriver = driver;
+  try {
+    await bootstrapSuperuser();
+  } catch (error) {
+    console.warn("[nexa] Superuser pertama tidak dibuat:", error);
+  } finally {
+    globalForDb.bootstrapDriver = previous;
+  }
 }
 
 async function createRemoteDriver(): Promise<Driver> {
@@ -72,7 +92,7 @@ async function createRemoteDriver(): Promise<Driver> {
   await client.executeMultiple(schemaSql());
   await seedIfEmpty(client);
 
-  return {
+  const remoteDriver: Driver = {
     async all<T>(sql: string, params: DbParam[] = []) {
       const result = await client.execute({ sql, args: params });
       return result.rows as unknown as T[];
@@ -89,6 +109,9 @@ async function createRemoteDriver(): Promise<Driver> {
       };
     },
   };
+
+  await ensureFirstSuperuser(remoteDriver);
+  return remoteDriver;
 }
 
 function createDriver() {
@@ -102,6 +125,7 @@ function createDriver() {
 }
 
 async function getDriver() {
+  if (globalForDb.bootstrapDriver) return globalForDb.bootstrapDriver;
   if (!globalForDb.nexaDb) {
     globalForDb.nexaDb = createDriver().catch((error: unknown) => {
       globalForDb.nexaDb = undefined;
