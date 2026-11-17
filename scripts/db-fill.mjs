@@ -4,33 +4,19 @@ import { createClient } from "@libsql/client/web";
 import { randomBytes, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-
-function findEnv(name, env = process.env) {
-  const direct = env[name]?.trim();
-  if (direct) return direct;
-
-  const suffix = `_${name}`;
-  const matches = Object.keys(env)
-    .filter((key) => key.endsWith(suffix) && env[key]?.trim())
-    .sort((a, b) => a.length - b.length);
-
-  return matches.length > 0 ? env[matches[0]].trim() : "";
-}
-
-function hostOf(url) {
-  return new URL(url.replace(/^libsql:/, "https:")).host;
-}
+import { findEnv, hostOf, loadEnv } from "./env.mjs";
 
 const NOT_MARKER = "email NOT LIKE '\\_\\_%' ESCAPE '\\'";
 
 async function main() {
-  const url = findEnv("TURSO_DATABASE_URL");
-  const token = findEnv("TURSO_AUTH_TOKEN");
+  const env = loadEnv();
+  const url = findEnv(env, "TURSO_DATABASE_URL");
+  const token = findEnv(env, "TURSO_AUTH_TOKEN");
 
   if (!url || !token) {
     console.error(
-      "TURSO_DATABASE_URL / TURSO_AUTH_TOKEN tidak ditemukan.\n" +
-        "Jalankan dengan: node --env-file=.env.local scripts/db-fill.mjs",
+      "NEXA_TURSO_DATABASE_URL / NEXA_TURSO_AUTH_TOKEN tidak ditemukan.\n" +
+        "Buat .env.local berisi keduanya (salin dari Vercel → Storage → Turso), lalu ulangi.",
     );
     return 1;
   }
@@ -117,8 +103,8 @@ async function main() {
   // Superuser pertama dari env, hanya bila tabel admins masih kosong.
   const admins = await client.execute(`SELECT COUNT(*) AS total FROM admins WHERE ${NOT_MARKER}`);
   if (Number(admins.rows[0]?.total ?? 0) === 0) {
-    const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-    const password = process.env.ADMIN_PASSWORD || "";
+    const email = (env.ADMIN_EMAIL || "").trim().toLowerCase();
+    const password = env.ADMIN_PASSWORD || "";
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       console.log("Superuser tidak dibuat: ADMIN_EMAIL belum diisi dengan benar.");

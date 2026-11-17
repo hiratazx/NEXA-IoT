@@ -1,32 +1,15 @@
-// Diagnosa database: memakai resolver env Turso yang sama dengan src/lib/db.ts.
-import { createClient } from "@libsql/client/web";
+// Diagnosa database: Turso bila kredensial tersedia, jika tidak file SQLite lokal.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { existsSync } from "node:fs";
+import { envSource, findEnv, hostOf, loadEnv } from "./env.mjs";
 
 const TABLES = ["news", "products", "messages", "subscribers", "admins"];
 
-// Nama tanpa prefix diutamakan, lalu variabel berakhiran _<name> (prefix terpendek dulu).
-function findEnv(name, env = process.env) {
-  const direct = env[name]?.trim();
-  if (direct) return direct;
-
-  const suffix = `_${name}`;
-  const matches = Object.keys(env)
-    .filter((key) => key.endsWith(suffix) && env[key]?.trim())
-    .sort((a, b) => a.length - b.length);
-
-  return matches.length > 0 ? env[matches[0]].trim() : "";
-}
-
-function envSource(name) {
-  if (process.env[name]?.trim()) return name;
-  const suffix = `_${name}`;
-  return (
-    Object.keys(process.env)
-      .filter((key) => key.endsWith(suffix) && process.env[key]?.trim())
-      .sort((a, b) => a.length - b.length)[0] ?? "(tidak ada)"
-  );
-}
+const env = loadEnv();
+const url = findEnv(env, "TURSO_DATABASE_URL");
+const token = findEnv(env, "TURSO_AUTH_TOKEN");
+const localPath = env.DATABASE_PATH || path.join(process.cwd(), "data", "nexa.db");
 
 function mask(value) {
   if (!value) return "(kosong)";
@@ -34,14 +17,18 @@ function mask(value) {
   return `${value.slice(0, 10)}…${value.slice(-4)} (${value.length} karakter)`;
 }
 
-const url = findEnv("TURSO_DATABASE_URL");
-const token = findEnv("TURSO_AUTH_TOKEN");
-const localPath = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "nexa.db");
+function envFileHint() {
+  return existsSync(path.join(process.cwd(), ".env.local"))
+    ? "NEXA_TURSO_DATABASE_URL / NEXA_TURSO_AUTH_TOKEN tidak ada di .env.local."
+    : "Buat .env.local berisi NEXA_TURSO_DATABASE_URL dan NEXA_TURSO_AUTH_TOKEN dari Vercel.";
+}
 
 async function checkRemote() {
+  const { createClient } = await import("@libsql/client/web");
   console.log("Mode        : Turso (remote)");
-  console.log(`URL         : ${url} (dari ${envSource("TURSO_DATABASE_URL")})`);
-  console.log(`Token       : ${mask(token)} (dari ${envSource("TURSO_AUTH_TOKEN")})`);
+  console.log(`Host        : ${hostOf(url)}`);
+  console.log(`URL dari    : ${envSource(env, "TURSO_DATABASE_URL")}`);
+  console.log(`Token       : ${mask(token)} (dari ${envSource(env, "TURSO_AUTH_TOKEN")})`);
 
   const client = createClient({ url, authToken: token, intMode: "number" });
 
@@ -55,8 +42,8 @@ async function checkRemote() {
   if (missing.length > 0) {
     console.log(`Tabel aplikasi yang belum ada: ${missing.join(", ")}`);
     console.log(
-      "\nKESIMPULAN: database ini belum pernah dipakai aplikasi, atau ini database lain.\n" +
-        "Buka situs Vercel sekali agar skema dibuat, lalu jalankan ulang perintah ini.",
+      "\nKESIMPULAN: database ini belum punya skema aplikasi.\n" +
+        "Jalankan: npm run db:fill",
     );
     return 1;
   }
@@ -71,28 +58,23 @@ async function checkRemote() {
   }
 
   if (total === 0) {
-    console.log(
-      "\nKESIMPULAN: skema sudah dibuat tapi data belum masuk.\n" +
-        "Ini terjadi bila menyiapkan database sebelum menambah data awal. Jalankan:\n" +
-        "  node --env-file=.env.local scripts/db-fill.mjs",
-    );
+    console.log("\nKESIMPULAN: skema ada tapi data kosong. Jalankan: npm run db:fill");
     return 1;
   }
 
-  console.log(
-    `\nKESIMPULAN: database terisi (${total} baris).\n` +
-      "Bila klien SQL masih kosong, muat ulang koneksinya; kalau tetap kosong, klien itu menunjuk database lain.",
-  );
+  console.log(`\nKESIMPULAN: database Turso terisi (${total} baris).`);
   return 0;
 }
 
 async function checkLocal() {
-  console.log("Mode        : SQLite lokal");
-  console.log(`File        : ${localPath}`);
-  if (!process.env.DATABASE_PATH) console.log("(DATABASE_PATH tidak diatur, memakai default)");
-  mkdirSync(path.dirname(localPath), { recursive: true });
-
   const { DatabaseSync } = await import("node:sqlite");
+
+  console.log("Mode        : SQLite lokal (TURSO_* tidak ditemukan)");
+  console.log(`File        : ${localPath}`);
+  console.log(`Peringatan  : ${envFileHint()}`);
+  console.log("              Angka di bawah TIDAK mencerminkan isi Turso.");
+
+  mkdirSync(path.dirname(localPath), { recursive: true });
   const db = new DatabaseSync(localPath);
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
@@ -111,6 +93,12 @@ async function checkLocal() {
     }
   }
 
+  const missingLocal = TABLES.filter((name) => !tables.includes(name));
+  if (missingLocal.length > 0) {
+    console.log(`\nTabel yang belum ada di file lokal: ${missingLocal.join(", ")}`);
+    console.log("Jalankan: npm run db:seed");
+  }
+
   if (total === 0) {
     console.log("\nKESIMPULAN: database lokal masih kosong. Jalankan: npm run db:seed");
     return 1;
@@ -121,12 +109,15 @@ async function checkLocal() {
 
 console.log("Diagnosa database NEXA\n");
 try {
-  const code = url ? await checkRemote() : await checkLocal();
+  const code = url && token ? await checkRemote() : await checkLocal();
   process.exit(code);
 } catch (error) {
-  console.error("\nGAGAL terhubung:", error instanceof Error ? error.message : error);
-  console.error(
-    "\nPeriksa: URL berawalan libsql://, token milik database yang sama, dan database belum dihapus di dashboard Turso.",
-  );
+  const message = error instanceof Error ? error.message : String(error);
+  console.error("\nGAGAL:", message);
+  if (/401|403|UNAUTHORIZED|FORBIDDEN/i.test(message)) {
+    console.error("Token ditolak. Salin ulang dari database yang sama, atau buat token baru di Turso.");
+  } else if (/404|DNS|ENOTFOUND/i.test(message)) {
+    console.error("Host tidak ditemukan. Periksa URL; mungkin database sudah dihapus.");
+  }
   process.exit(1);
 }

@@ -252,16 +252,20 @@ Dua skrip membantu saat data tidak muncul di klien database:
 | `npm run db:check` | Mencetak URL (disamarkan), tabel yang ada, dan jumlah baris tiap tabel |
 | `npm run db:fill` | Mengisi berita, produk, dan superuser awal ke Turso yang masih kosong |
 
-Jalankan dengan env yang sama seperti aplikasi, misalnya:
+Jalankan tanpa argumen tambahan — skrip membaca `.env.local` sendiri:
 
 ```bash
-node --env-file=.env.local scripts/db-check.mjs
-node --env-file=.env.local scripts/db-fill.mjs
+npm run db:check
+npm run db:fill
 ```
 
-Keduanya menerima nama env berprefix, jadi `NEXA_TURSO_DATABASE_URL` juga dikenali. `db:check`
-membedakan tiga kondisi: database belum punya tabel, tabel ada tapi kosong, atau data sudah terisi
-(berarti klien seperti TablePlus/DBeaver menunjuk database lain).
+Keduanya menerima nama env berprefix, jadi `NEXA_TURSO_DATABASE_URL` juga dikenali. Tanpa
+kredensial Turso, `db:check` memeriksa file SQLite lokal dan memberi tahu bahwa angkanya bukan isi
+Turso. `db:check` membedakan tiga kondisi: database belum punya tabel, tabel ada tapi kosong, atau
+data sudah terisi (berarti klien seperti TablePlus/DBeaver menunjuk database lain).
+
+Penting: klien SQL harus memakai driver **libSQL/Turso**, bukan driver **SQLite**. Driver SQLite
+hanya membuka file lokal; URL `libsql://` akan dianggap nama file dan hasilnya database kosong.
 
 ## Akses admin
 
