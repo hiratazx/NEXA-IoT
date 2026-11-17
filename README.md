@@ -60,6 +60,8 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │  └─ schema.sql                 Skema tabel news, products, messages, subscribers
 ├─ scripts/
 │  ├─ seed.mjs                   Mengisi data contoh lokal jika tabel masih kosong
+│  ├─ db-check.mjs               Mendiagnosa isi database lokal atau Turso
+│  ├─ db-fill.mjs                Mengisi data awal ke Turso yang masih kosong
 │  └─ reset.mjs                  Menghapus file database lokal
 ├─ src/
 │  ├─ app/
@@ -200,6 +202,9 @@ Catatan penting untuk Vercel:
 - Jangan mengandalkan filesystem Vercel untuk data. Tanpa integrasi Turso, data akan hilang antar
   deployment karena fungsi berjalan di lingkungan tanpa penyimpanan permanen.
 - `npm run db:seed` hanya untuk database lokal. Seed Turso berjalan otomatis dari aplikasi.
+- Bila database Turso kosong atau isinya tidak muncul, jalankan `npm run db:check` untuk melihat
+  jumlah baris per tabel, lalu `npm run db:fill` untuk mengisi data awal ke Turso. Lihat
+  [Diagnosa database](#diagnosa-database-turso).
 - Bila database Turso dihapus atau dicabut dari project, hubungkan ulang lewat dashboard Vercel
   atau deploy ulang dengan tombol di atas.
 - Build Vercel tidak memakai output `standalone`; konfigurasi itu hanya aktif untuk Docker dan
@@ -237,6 +242,26 @@ Catatan:
 - Token memberi akses baca dan tulis. Jangan menaruhnya di repo, tangkapan layar, atau chat publik.
   Kalau token bocor, hapus lewat dashboard Turso lalu buat yang baru.
 - DBeaver hanya untuk memeriksa data. Aplikasi tetap membuat skema dan seed sendiri.
+
+### Diagnosa database Turso
+
+Dua skrip membantu saat data tidak muncul di klien database:
+
+| Perintah | Kegunaan |
+| --- | --- |
+| `npm run db:check` | Mencetak URL (disamarkan), tabel yang ada, dan jumlah baris tiap tabel |
+| `npm run db:fill` | Mengisi berita, produk, dan superuser awal ke Turso yang masih kosong |
+
+Jalankan dengan env yang sama seperti aplikasi, misalnya:
+
+```bash
+node --env-file=.env.local scripts/db-check.mjs
+node --env-file=.env.local scripts/db-fill.mjs
+```
+
+Keduanya menerima nama env berprefix, jadi `NEXA_TURSO_DATABASE_URL` juga dikenali. `db:check`
+membedakan tiga kondisi: database belum punya tabel, tabel ada tapi kosong, atau data sudah terisi
+(berarti klien seperti TablePlus/DBeaver menunjuk database lain).
 
 ## Akses admin
 
@@ -415,6 +440,8 @@ output `standalone`. Build membutuhkan koneksi internet untuk mengunduh dependen
 | `npm start`       | Menjalankan `standalone/server.js` hasil build      |
 | `npm run lint`    | Menjalankan ESLint                                 |
 | `npm run db:seed` | Membuat skema dan mengisi data contoh bila kosong  |
+| `npm run db:check`| Menampilkan jumlah baris per tabel (lokal/Turso)   |
+| `npm run db:fill` | Mengisi data awal ke Turso yang masih kosong       |
 | `npm run db:reset`| Menghapus database lokal                           |
 
 ## Catatan demo
