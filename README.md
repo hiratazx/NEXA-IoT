@@ -182,6 +182,39 @@ Catatan penting untuk Vercel:
 - Build Vercel tidak memakai output `standalone`; konfigurasi itu hanya aktif untuk Docker dan
   `npm start` lokal.
 
+### Buka database Turso di DBeaver
+
+DBeaver punya driver libSQL dari dbeaver sendiri, `com.dbeaver.jdbc.driver.libsql`. Driver ini
+bicara lewat HTTP API Turso, jadi tidak perlu membuka port apa pun.
+
+1. Ambil kredensial. Buka **Vercel → project → Storage**, pilih database Turso, lalu salin
+   `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` dari tab berisi environment variable project.
+   Alternatifnya, ambil dari **Vercel → Settings → Environment Variables** dan pakai tombol
+   *Reveal* pada `TURSO_AUTH_TOKEN`.
+2. Di DBeaver, buat koneksi baru dan pilih tipe **LibSQL** (kategori *SQL*).
+3. Isi **Host**: host dari URL, misalnya `nexa-iot-ahmadsalman.turso.io`. Buang awalan `libsql://`
+   atau `https://`.
+4. Isi **Username** dengan nilai apa pun (tidak dipakai), dan **Password** dengan token dari
+   `TURSO_AUTH_TOKEN`.
+5. Buka **Driver properties**, tambahkan properti `useHTTPS` bernilai `true` (default `false`).
+6. Test Connection, lalu sambungkan.
+
+Bila koneksi gagal, coba bentuk URL manual `jdbc:dbeaver:libsql:https://<host-turso>` sebelum
+mengisi host. Bentuk `libsql://` dan `jdbc:dbeaver:libsql:libsql://...` sering ditolak karena
+driver hanya menerima `http` atau `https`.
+
+Catatan:
+
+- Driver libSQL tidak mendukung nama database sendiri (tenancy). Gunakan satu host Turso per
+  koneksi; bentuk host dengan path database akan gagal.
+- Token dari tab Storage bisa berupa token yang sengaja tidak lengkap. Ambil token lengkap dari
+  Environment Variables, atau buat token baru di dashboard Turso Cloud.
+- Database hasil integrasi Vercel umumnya bisa dibuka di dashboard Turso Cloud setelah login dengan
+  akun Turso yang tertaut. Token baru yang aman untuk dibaca bisa dibuat di sana.
+- Token memberi akses baca dan tulis. Jangan menaruhnya di repo, tangkapan layar, atau chat publik.
+  Kalau token bocor, hapus lewat dashboard Turso lalu buat yang baru.
+- DBeaver hanya untuk memeriksa data. Aplikasi tetap membuat skema dan seed sendiri.
+
 ## Akses admin
 
 - URL masuk: `http://localhost:3000/admin/masuk`
