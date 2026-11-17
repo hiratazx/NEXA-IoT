@@ -79,7 +79,10 @@ async function checkRemote() {
     return 1;
   }
 
-  console.log(`\nKESIMPULAN: database terisi (${total} baris). Koneksi TablePlus Anda mengarah ke database lain.`);
+  console.log(
+    `\nKESIMPULAN: database terisi (${total} baris).\n` +
+      "Bila klien SQL masih kosong, muat ulang koneksinya; kalau tetap kosong, klien itu menunjuk database lain.",
+  );
   return 0;
 }
 
