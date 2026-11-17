@@ -1,8 +1,8 @@
 # NEXA IoT
 
-Toko komponen IoT dengan situs publik dan panel admin untuk mengelola berita. Dibuat sebagai
-proyek tugas kuliah dengan Next.js App Router, SQLite, Docker, dan dukungan deploy Vercel lewat
-Turso Cloud.
+Toko komponen IoT dengan situs publik dan panel admin untuk mengelola berita serta produk. Dibuat
+sebagai proyek tugas kuliah dengan Next.js App Router, PostgreSQL, Docker, dan deploy Vercel satu
+klik.
 
 Situs publik berisi katalog produk, halaman detail produk, daftar berita, halaman baca berita,
 formulir kontak, dan formulir langganan. Panel admin hanya bisa dibuka lewat URL langsung, tanpa
@@ -39,30 +39,32 @@ tautan dari situs publik.
 
 ## Stack
 
-| Bagian      | Teknologi                                              |
-| ----------- | ------------------------------------------------------ |
-| Framework   | Next.js 16.4 (App Router, Server Actions)               |
-| Bahasa      | TypeScript 5.9                                         |
-| UI          | React 19.3 dan Tailwind CSS 4                          |
-| Database    | `node:sqlite` lokal dan Turso Cloud (libSQL) di Vercel |
-| Autentikasi | Akun admin (email + scrypt), peran superuser, cookie sesi HMAC |
-| Container   | Docker multi-stage, output Next.js `standalone`         |
-| Deploy      | Vercel dengan integrasi Turso Cloud satu klik           |
+| Bagian      | Teknologi                                                        |
+| ----------- | ---------------------------------------------------------------- |
+| Framework   | Next.js 16.4 (App Router, Server Actions)                         |
+| Bahasa      | TypeScript 5.9                                                   |
+| UI          | React 19.3 dan Tailwind CSS 4                                    |
+| Database    | PostgreSQL, driver `pg` (lokal, Docker, dan Vercel)               |
+| Autentikasi | Akun admin (email + scrypt), peran superuser, cookie sesi HMAC    |
+| Container   | Docker multi-stage, output Next.js `standalone`                   |
+| Deploy      | Vercel dengan tombol deploy satu klik dan database Aiven          |
 
-Tidak ada ORM. Query SQL ditulis langsung di `src/lib`. Mode lokal memakai file SQLite, sedangkan
-Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
+Tidak ada ORM. Query SQL ditulis langsung di `src/lib`. Satu dialek PostgreSQL dipakai di semua
+lingkungan, tanpa fallback SQLite, sehingga perilaku lokal, Docker, dan Vercel sama.
 
 ## Struktur sumber
 
 ```text
 .
 ├─ db/
-│  └─ schema.sql                 Skema tabel news, products, messages, subscribers
+│  └─ schema.sql                 Skema PostgreSQL: news, products, messages, subscribers, admins
 ├─ scripts/
-│  ├─ seed.mjs                   Mengisi data contoh lokal jika tabel masih kosong
-│  ├─ db-check.mjs               Mendiagnosa isi database lokal atau Turso
-│  ├─ db-fill.mjs                Mengisi data awal ke Turso yang masih kosong
-│  └─ reset.mjs                  Menghapus file database lokal
+│  ├─ env.mjs                    Pembaca .env.local dan .env untuk skrip CLI
+│  ├─ pg.mjs                     Koneksi PostgreSQL untuk skrip CLI
+│  ├─ prepare-standalone.mjs     Menyalin aset statis ke output standalone
+│  ├─ seed.mjs                   Membuat skema, data contoh, dan superuser
+│  ├─ db-check.mjs               Mendiagnosa tabel dan jumlah baris
+│  └─ reset.mjs                  Menghapus tabel aplikasi (butuh argumen --ya)
 ├─ src/
 │  ├─ app/
 │  │  ├─ (site)/                 Layout dan halaman situs publik
@@ -101,7 +103,7 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │     ├─ admin-form.ts           Tipe, peran, dan validasi form admin
 │     ├─ admins.ts               Query akun admin, autentikasi, dan superuser pertama
 │     ├─ auth.ts                 Tanda tangan sesi, requireAdmin, requireSuperuser
-│     ├─ db.ts                   Koneksi SQLite dan pemuatan skema
+│     ├─ db.ts                   Pool PostgreSQL, pemuatan skema, seed, dan bootstrap
 │     ├─ format.ts               Format tanggal, rupiah, waktu baca
 │     ├─ messages.ts             Query pesan dan langganan
 │     ├─ news-form.ts            Tipe dan kategori untuk form berita
@@ -110,7 +112,7 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │     ├─ product-form.ts         Tipe, kategori, dan status stok produk
 │     ├─ products.ts             Query katalog dan CRUD produk
 │     ├─ seed-data.json          Data awal 13 berita dan 10 produk
-│     ├─ seed.ts                 Seed otomatis untuk database Turso
+│     ├─ seed.ts                 Seed otomatis saat request pertama
 │     └─ slug.ts                 Pembuat slug unik
 ├─ public/img/                   Gambar hero, artikel, dan produk
 ├─ Dockerfile
@@ -121,157 +123,225 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 
 ## Menjalankan lokal
 
-Prasyarat: Node.js 24 atau lebih baru, karena proyek memakai `node:sqlite`. Proyek dikembangkan
-dengan Node 26 dan Docker memakai Node 24.
+Prasyarat: Node.js 20.9 atau lebih baru dan database PostgreSQL yang bisa diakses. Proyek
+dikembangkan dengan Node 26. Database termudah adalah layanan gratis Aiven, yang dijelaskan di
+bagian berikutnya.
 
 ```bash
 npm install
+cp .env.example .env.local
+# isi DATABASE_URL di .env.local
 npm run db:seed
 npm run dev
 ```
 
+Di PowerShell, gunakan `Copy-Item .env.example .env.local`.
+
 Buka `http://localhost:3000`.
 
-`npm run db:seed` membuat `data/nexa.db`, memuat `db/schema.sql`, lalu mengisi 13 berita dan
-10 produk jika tabelnya masih kosong. Perintah ini aman dijalankan berulang.
+`npm run db:seed` membaca `DATABASE_URL`, membuat kelima tabel dari `db/schema.sql`, lalu mengisi 13
+berita dan 10 produk jika tabelnya masih kosong. Superuser pertama dibuat bila belum ada akun admin
+sungguhan. Perintah ini aman dijalankan berulang dan tidak menimpa data yang sudah ada.
 
-Reset data lokal:
+Periksa isi database:
 
 ```bash
-npm run db:reset
+npm run db:check
+```
+
+Reset data (menghapus tabel di database yang ditunjuk `DATABASE_URL`):
+
+```bash
+npm run db:reset -- --ya
 npm run db:seed
 ```
 
+`db:reset` menolak berjalan tanpa `--ya`. Pastikan `DATABASE_URL` menunjuk database yang memang
+boleh dihapus, bukan database produksi.
+
 ### Variabel lingkungan
 
-Salin `.env.example` menjadi `.env.local` bila ingin mengganti nilai bawaan.
+Salin `.env.example` menjadi `.env.local`, lalu isi `DATABASE_URL`.
 
-| Variabel               | Bawaan                 | Keterangan                                                     |
-| ---------------------- | ---------------------- | -------------------------------------------------------------- |
-| `ADMIN_EMAIL`          | `superuser@nexa.local` | Email superuser pertama. Dipakai sekali saat tabel admin kosong |
-| `ADMIN_PASSWORD`       | `nexa-admin` lokal     | Kata sandi superuser pertama. Wajib diisi saat deploy Vercel   |
-| `ADMIN_SESSION_SECRET` | turunan password       | Kunci tanda tangan cookie sesi                                 |
-| `DATABASE_PATH`        | `./data/nexa.db`       | Lokasi file SQLite lokal                                       |
-| `TURSO_DATABASE_URL`   | kosong                 | URL database Turso. Diisi otomatis oleh integrasi Marketplace   |
-| `TURSO_AUTH_TOKEN`     | kosong                 | Token Turso. Diisi otomatis oleh integrasi Marketplace          |
-| `COOKIE_SECURE`        | `false`                | Set `true` jika situs lokal diakses lewat HTTPS                |
+| Variabel               | Bawaan                 | Keterangan                                                          |
+| ---------------------- | ---------------------- | ------------------------------------------------------------------- |
+| `DATABASE_URL`         | kosong                 | Wajib. Connection string PostgreSQL, misalnya Service URI Aiven     |
+| `POSTGRES_URL`         | kosong                 | Cadangan bila `DATABASE_URL` tidak diisi                            |
+| `ADMIN_EMAIL`          | `superuser@nexa.local` | Email superuser pertama. Dipakai sekali saat tabel admin masih kosong |
+| `ADMIN_PASSWORD`       | `nexa-admin` lokal     | Kata sandi superuser pertama. Minimal 10 karakter                   |
+| `ADMIN_SESSION_SECRET` | turunan password       | Kunci tanda tangan cookie sesi                                      |
+| `COOKIE_SECURE`        | `false`                | Set `true` jika situs lokal diakses lewat HTTPS                     |
+
+Next.js membaca `.env.local` otomatis. Skrip CLI juga membacanya lewat `scripts/env.mjs`, dengan
+urutan prioritas: variabel shell, `.env.local`, lalu `.env`. Nama env berprefix seperti
+`NEXA_DATABASE_URL` ikut dikenali; nama tanpa prefix diutamakan.
 
 `ADMIN_EMAIL` dan `ADMIN_PASSWORD` hanya membentuk akun superuser pertama. Setelah akun itu ada,
 login memakai data di tabel `admins`, bukan nilai environment. Mengganti `ADMIN_PASSWORD` sesudahnya
 tidak mengubah kata sandi yang tersimpan; gunakan menu **Akun saya**.
 
-Next.js membaca `.env.local` otomatis. Skrip seed tidak membaca `.env.local`; bila `DATABASE_PATH`
-diganti, jalankan skrip dengan variabel yang sama di shell, misalnya
-`node --env-file=.env.local scripts/seed.mjs`.
+## Menyiapkan database Aiven
 
-Bila `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` diisi, aplikasi memakai Turso dan mengabaikan
-`DATABASE_PATH`. Tanpa keduanya, aplikasi memakai file SQLite lokal.
+1. Buat akun di [aiven.io](https://aiven.io), lalu **Create service** dan pilih **PostgreSQL**.
+   Paket gratis cukup untuk demo dan tugas.
+2. Tunggu sampai status service **Running**.
+3. Buka **Overview**, klik **Quick connect**, lalu salin **Service URI**. Bentuknya seperti ini:
 
-Integrasi Turso di Vercel boleh menambahkan prefix nama env, misalnya `NEXA_TURSO_DATABASE_URL`.
-Aplikasi tetap menemukannya: nama tanpa prefix diutamakan, lalu variabel apa pun yang berakhiran
-`_TURSO_DATABASE_URL` atau `_TURSO_AUTH_TOKEN`.
+   ```text
+   postgres://avnadmin:<password>@pg-xxxx-nama.f.aivencloud.com:14936/defaultdb?sslmode=require
+   ```
+
+4. Tempel URI itu ke `.env.local`:
+
+   ```dotenv
+   DATABASE_URL=postgres://avnadmin:password@pg-xxxx-nama.f.aivencloud.com:14936/defaultdb?sslmode=require
+   ```
+
+   Salin apa adanya. Bila menyusun URL sendiri dan kata sandi berisi karakter khusus seperti `@`,
+   `#`, atau `%`, karakter itu harus di-encode.
+
+5. Buat skema dan data awal:
+
+   ```bash
+   npm run db:seed
+   npm run db:check
+   ```
+
+`db:check` mencetak host, tabel yang ada, dan jumlah baris. Setelah seed, angkanya 13 berita, 10
+produk, dan 1 admin. Baris penanda bootstrap tidak ikut dihitung.
+
+Aplikasi menormalkan `sslmode=require` mengikuti perilaku libpq, sehingga sertifikat Aiven bisa
+dipakai tanpa memasang CA manual. Host `localhost` tidak dipaksa memakai TLS.
+
+Bila service memakai filter alamat IP, Vercel tidak bisa dipakai dengan daftar IP tetap karena
+alamat keluar fungsi Vercel berubah. Untuk demo, longgarkan filter atau matikan pembatasan IP, lalu
+andalkan TLS dan kata sandi yang kuat. Jangan pakai database yang sama untuk data sensitif.
 
 ## Deploy ke Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhiratazx%2FNEXA-IoT&project-name=nexa-iot&repository-name=nexa-iot&env=ADMIN_EMAIL&env=ADMIN_PASSWORD&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22database%22%2C%22integrationSlug%22%3A%22tursocloud%22%7D%5D)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhiratazx%2FNEXA-IoT&project-name=nexa-iot&repository-name=nexa-iot&env=DATABASE_URL&env=ADMIN_EMAIL&env=ADMIN_PASSWORD)
 
-Tombol di atas melakukan tiga hal dalam satu alur:
+Tombol di atas menyalin repositori ke akun GitHub, GitLab, atau Bitbucket, membuat project Vercel,
+lalu meminta tiga environment variable:
 
-1. Menyalin repositori ke akun GitHub, GitLab, atau Bitbucket.
-2. Membuat project Vercel dan database Turso Cloud lewat Vercel Marketplace.
-3. Menyuntikkan `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` ke project.
+- `DATABASE_URL`: Service URI Aiven dari langkah sebelumnya.
+- `ADMIN_EMAIL`: email superuser pertama.
+- `ADMIN_PASSWORD`: kata sandi superuser pertama, minimal 10 karakter.
 
-Saat diminta, isi `ADMIN_EMAIL` dan `ADMIN_PASSWORD` dengan akun superuser pertama. Kata sandi
-minimal 10 karakter. Vercel juga bisa meminta konfirmasi integrasi Turso Cloud sebelum project
-dibuat. Repositori sumber harus dapat diakses publik agar Vercel bisa menyalinnya tanpa izin
-tambahan.
+Aiven bukan database yang dibuat otomatis oleh tombol Vercel. Buat service Aiven lebih dahulu, lalu
+tempel URI-nya saat Vercel meminta `DATABASE_URL`. Repositori sumber harus dapat diakses publik agar
+Vercel bisa menyalinnya tanpa izin tambahan. Bila repositori masih privat, ubah visibilitasnya atau
+impor lewat dashboard Vercel.
 
 Setelah deploy selesai:
 
 - Buka `https://<nama-project>.vercel.app`.
-- Masuk admin lewat `https://<nama-project>.vercel.app/admin/masuk` memakai email dan kata sandi
-  yang tadi diisi.
-- Skema database dibuat otomatis saat permintaan pertama. Jika tabel masih kosong, 13 berita dan
-  10 produk awal diisi otomatis. Proses ini idempoten dan tidak menimpa data yang sudah ada.
-- Superuser pertama juga dibuat otomatis dari `ADMIN_EMAIL` + `ADMIN_PASSWORD` saat tabel `admins`
-  masih kosong. Setelah itu, akun admin baru hanya dibuat dari panel.
-- `ADMIN_SESSION_SECRET` opsional. Bila kosong, kunci sesi diturunkan dari `ADMIN_PASSWORD`.
+- Masuk admin lewat `https://<nama-project>.vercel.app/admin/masuk`.
+- Skema database dibuat otomatis saat permintaan pertama. Jika tabel masih kosong, 13 berita dan 10
+  produk awal diisi otomatis. Proses ini idempoten dan tidak menimpa data yang sudah ada.
+- Superuser pertama dibuat otomatis dari `ADMIN_EMAIL` + `ADMIN_PASSWORD` saat tabel `admins` masih
+  kosong. Setelah itu, akun admin baru hanya dibuat dari panel.
+- `ADMIN_SESSION_SECRET` opsional. Bila kosong, kunci sesi diturunkan dari `ADMIN_PASSWORD`. Untuk
+  produksi, isi nilainya di dashboard Vercel.
+- Setiap perubahan environment variable di Vercel perlu deploy ulang agar terbaca.
 
 Catatan penting untuk Vercel:
 
-- Jangan mengandalkan filesystem Vercel untuk data. Tanpa integrasi Turso, data akan hilang antar
-  deployment karena fungsi berjalan di lingkungan tanpa penyimpanan permanen.
-- `npm run db:seed` hanya untuk database lokal. Seed Turso berjalan otomatis dari aplikasi.
-- Bila database Turso kosong atau isinya tidak muncul, jalankan `npm run db:check` untuk melihat
-  jumlah baris per tabel, lalu `npm run db:fill` untuk mengisi data awal ke Turso. Lihat
-  [Diagnosa database](#diagnosa-database-turso).
-- Bila database Turso dihapus atau dicabut dari project, hubungkan ulang lewat dashboard Vercel
-  atau deploy ulang dengan tombol di atas.
+- Jangan mengandalkan filesystem Vercel untuk data. Semua data ada di PostgreSQL Aiven.
+- `npm run db:seed` di komputer lokal mengubah database yang ditunjuk `.env.local`. Ini database yang
+  sama dengan yang dipakai Vercel bila URI-nya sama.
+- Bila halaman menampilkan error koneksi, periksa `DATABASE_URL` di **Settings → Environment
+  Variables**, lalu redeploy.
 - Build Vercel tidak memakai output `standalone`; konfigurasi itu hanya aktif untuk Docker dan
   `npm start` lokal.
 
-### Buka database Turso di DBeaver
+## Bukti query untuk UTS
 
-DBeaver punya driver libSQL dari dbeaver sendiri, `com.dbeaver.jdbc.driver.libsql`. Driver ini
-bicara lewat HTTP API Turso, jadi tidak perlu membuka port apa pun.
+Aiven menyediakan **PG Studio** dengan SQL editor dan penjelajah tabel. Bukti pengerjaan bisa diambil
+dari sana tanpa memasang klien database tambahan.
 
-1. Ambil kredensial. Buka **Vercel → project → Storage**, pilih database Turso, lalu salin
-   `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` dari tab berisi environment variable project.
-   Alternatifnya, ambil dari **Vercel → Settings → Environment Variables** dan pakai tombol
-   *Reveal* pada `TURSO_AUTH_TOKEN`.
-2. Di DBeaver, buat koneksi baru dan pilih tipe **LibSQL** (kategori *SQL*).
-3. Isi **Host**: host dari URL, misalnya `nexa-iot-ahmadsalman.turso.io`. Buang awalan `libsql://`
-   atau `https://`.
-4. Isi **Username** dengan nilai apa pun (tidak dipakai), dan **Password** dengan token dari
-   `TURSO_AUTH_TOKEN`.
-5. Buka **Driver properties**, tambahkan properti `useHTTPS` bernilai `true` (default `false`).
-6. Test Connection, lalu sambungkan.
+1. Buka service PostgreSQL di Aiven Console.
+2. Pilih **SQL editor** di menu kiri.
+3. Tempel query, klik **Run**, lalu tangkap layar hasilnya.
+4. Pilih **Tables** untuk menunjukkan struktur dan isi tabel.
 
-Bila koneksi gagal, coba bentuk URL manual `jdbc:dbeaver:libsql:https://<host-turso>` sebelum
-mengisi host. Bentuk `libsql://` dan `jdbc:dbeaver:libsql:libsql://...` sering ditolak karena
-driver hanya menerima `http` atau `https`.
+Query yang bisa dipakai:
 
-Catatan:
+```sql
+-- 1. Tabel yang dibuat aplikasi
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+ORDER BY table_name;
 
-- Driver libSQL tidak mendukung nama database sendiri (tenancy). Gunakan satu host Turso per
-  koneksi; bentuk host dengan path database akan gagal.
-- Token dari tab Storage bisa berupa token yang sengaja tidak lengkap. Ambil token lengkap dari
-  Environment Variables, atau buat token baru di dashboard Turso Cloud.
-- Database hasil integrasi Vercel umumnya bisa dibuka di dashboard Turso Cloud setelah login dengan
-  akun Turso yang tertaut. Token baru yang aman untuk dibaca bisa dibuat di sana.
-- Token memberi akses baca dan tulis. Jangan menaruhnya di repo, tangkapan layar, atau chat publik.
-  Kalau token bocor, hapus lewat dashboard Turso lalu buat yang baru.
-- DBeaver hanya untuk memeriksa data. Aplikasi tetap membuat skema dan seed sendiri.
+-- 2. Jumlah baris tiap tabel
+SELECT 'news' AS tabel, COUNT(*) AS baris FROM news
+UNION ALL SELECT 'products', COUNT(*) FROM products
+UNION ALL SELECT 'messages', COUNT(*) FROM messages
+UNION ALL SELECT 'subscribers', COUNT(*) FROM subscribers
+UNION ALL SELECT 'admins', COUNT(*) FROM admins WHERE email NOT LIKE '\_\_%';
 
-### Diagnosa database Turso
+-- 3. Lima berita terbit terbaru
+SELECT id, title, category, published_at
+FROM news
+WHERE status = 'published'
+ORDER BY published_at DESC NULLS LAST
+LIMIT 5;
 
-Dua skrip membantu saat data tidak muncul di klien database:
+-- 4. Rekap produk per kategori
+SELECT category,
+       COUNT(*) AS jumlah_produk,
+       MIN(price) AS harga_terendah,
+       MAX(price) AS harga_tertinggi
+FROM products
+GROUP BY category
+ORDER BY jumlah_produk DESC, category;
 
-| Perintah | Kegunaan |
-| --- | --- |
-| `npm run db:check` | Mencetak URL (disamarkan), tabel yang ada, dan jumlah baris tiap tabel |
-| `npm run db:fill` | Mengisi berita, produk, dan superuser awal ke Turso yang masih kosong |
+-- 5. Bukti INSERT, UPDATE, dan DELETE dalam satu transaksi
+BEGIN;
 
-Jalankan tanpa argumen tambahan — skrip membaca `.env.local` sendiri:
+INSERT INTO news (title, slug, category, excerpt, content, status)
+VALUES ('Uji query UTS', 'uji-query-uts', 'Umum', 'Bukti insert', 'Isi uji', 'draft')
+RETURNING id, title, status;
 
-```bash
-npm run db:check
-npm run db:fill
+UPDATE news
+SET status = 'published'
+WHERE slug = 'uji-query-uts'
+RETURNING id, title, status;
+
+DELETE FROM news
+WHERE slug = 'uji-query-uts'
+RETURNING id, title;
+
+ROLLBACK;
 ```
 
-Keduanya menerima nama env berprefix, jadi `NEXA_TURSO_DATABASE_URL` juga dikenali. Tanpa
-kredensial Turso, `db:check` memeriksa file SQLite lokal dan memberi tahu bahwa angkanya bukan isi
-Turso. `db:check` membedakan tiga kondisi: database belum punya tabel, tabel ada tapi kosong, atau
-data sudah terisi (berarti klien seperti TablePlus/DBeaver menunjuk database lain).
+Transaksi terakhir berakhir dengan `ROLLBACK`, jadi data uji tidak tertinggal. Bila SQL editor hanya
+menampilkan hasil pernyataan terakhir, jalankan blok `INSERT`, `UPDATE`, dan `DELETE` satu per satu,
+lalu hapus data uji lewat query `DELETE`.
 
-Penting: klien SQL harus memakai driver **libSQL/Turso**, bukan driver **SQLite**. Driver SQLite
-hanya membuka file lokal; URL `libsql://` akan dianggap nama file dan hasilnya database kosong.
+Dari terminal, bukti yang sama bisa diambil dengan `psql`:
+
+```bash
+psql "$DATABASE_URL" -c "SELECT status, COUNT(*) FROM news GROUP BY status;"
+```
+
+Di PowerShell:
+
+```powershell
+psql $env:DATABASE_URL -c "SELECT status, COUNT(*) FROM news GROUP BY status;"
+```
+
+Selain query, `npm run db:check` menjadi bukti bahwa aplikasi benar-benar terhubung ke PostgreSQL dan
+tabelnya terisi. Perubahan dari panel admin juga bisa dibuktikan dengan menjalankan query yang sama
+sebelum dan sesudah tambah, ubah, atau hapus data.
 
 ## Akses admin
 
-- URL masuk: `http://localhost:3000/admin/masuk`
-- Akun lokal: `superuser@nexa.local` dengan kata sandi `nexa-admin` (dari `.env.example`; ganti
-  sebelum dipakai di luar demo).
+- URL masuk lokal: `http://localhost:3000/admin/masuk`
+- Akun lokal mengikuti `ADMIN_EMAIL` dan `ADMIN_PASSWORD` di `.env.local`. Contoh di `.env.example`
+  memakai `superuser@nexa.local` dengan kata sandi `nexa-admin-lokal`. Bila `ADMIN_PASSWORD` tidak
+  diisi di luar Vercel, aplikasi memakai `nexa-admin`.
 - Login memakai email dan kata sandi akun yang tersimpan di tabel `admins`.
 - Sesi berlaku 8 jam. Setelah itu, masuk ulang.
 
@@ -279,9 +349,10 @@ Tidak ada tautan menuju admin di header, footer, atau halaman publik mana pun. J
 tertutup di `robots.txt`.
 
 Superuser pertama dibuat otomatis dari `ADMIN_EMAIL` + `ADMIN_PASSWORD` saat tabel `admins` masih
-kosong. `npm run db:seed` melakukan hal yang sama untuk database lokal. Penanda `__bootstrap_superuser`
-disimpan di tabel agar akun superuser yang sengaja dihapus tidak dibuat ulang pada permintaan
-berikutnya. Untuk memulai dari nol, jalankan `npm run db:reset` lalu `npm run db:seed`.
+kosong. `npm run db:seed` melakukan hal yang sama. Penanda `__bootstrap_superuser` disimpan di tabel
+agar akun superuser yang sengaja dihapus tidak dibuat ulang pada permintaan berikutnya. Untuk memulai
+dari nol, jalankan `npm run db:reset -- --ya` lalu `npm run db:seed`. Perintah reset menghapus tabel di
+database yang ditunjuk `DATABASE_URL`, jadi jangan jalankan pada database produksi yang masih dipakai.
 
 Peran akun:
 
@@ -362,18 +433,16 @@ Semua halaman admin selain `/admin/masuk` dilindungi di
 
 ## Database
 
-Ada dua mode koneksi yang dipilih otomatis dari environment:
+Aplikasi memakai PostgreSQL di semua lingkungan. `src/lib/db.ts` membuat satu `pg.Pool` yang di-cache
+per proses (maksimal 3 koneksi), menormalkan nilai `timestamptz` menjadi string ISO, lalu menyiapkan
+database pada koneksi pertama.
 
-- **Lokal dan Docker:** file SQLite di `data/nexa.db` lewat modul bawaan Node.js `node:sqlite`.
-- **Vercel:** Turso Cloud (libSQL) lewat `@libsql/client` dan kredensial dari integrasi Marketplace.
-
-Keduanya memakai `db/schema.sql` dan query SQL yang sama. Lima tabel didefinisikan di
-`db/schema.sql`:
+Lima tabel didefinisikan di `db/schema.sql`:
 
 - `news`: judul, slug unik, kategori, ringkasan, isi, gambar, penulis, status (`published` atau
   `draft`), unggulan, jumlah baca, dan waktu dibuat, diubah, serta diterbitkan.
 - `products`: nama, slug, kategori, ringkasan, deskripsi, harga, stok, gambar, spesifikasi JSON,
-  dan urutan tampil.
+  unggulan, dan urutan tampil.
 - `messages`: nama, email, topik, isi pesan, dan waktu masuk.
 - `subscribers`: email unik dan waktu pendaftaran.
 - `admins`: email unik (tidak peka huruf besar/kecil), nama, hash kata sandi scrypt, peran
@@ -381,7 +450,7 @@ Keduanya memakai `db/schema.sql` dan query SQL yang sama. Lima tabel didefinisik
 
 Query berita berada di `src/lib/news.ts`: `listNews`, `getNewsBySlug`, `createNews`, `updateNews`,
 dan `deleteNews`. Halaman publik hanya membaca status `published`; panel admin membaca semua status.
-Slug dibuat dari judul dan diberi akhiran angka bila sudah dipakai.
+Pencarian memakai `ILIKE`. Slug dibuat dari judul dan diberi akhiran angka bila sudah dipakai.
 
 Data berita dan produk dikelola lewat panel admin. Halaman publik hanya membaca tabel `products`,
 sehingga perubahan produk langsung terlihat di katalog.
@@ -390,35 +459,49 @@ Kata sandi akun di-hash dengan `scrypt` dari modul bawaan `node:crypto`, dengan 
 Cookie sesi menyimpan id admin dan `session_version` di balik tanda tangan HMAC. Menaikkan
 `session_version` saat kata sandi direset membuat semua sesi lama akun itu tidak sah lagi.
 
-Di Vercel, `src/lib/seed.ts` membuat skema lalu mengisi data awal hanya jika tabel `news` atau
-`products` masih kosong; superuser pertama dibuat dari environment bila tabel `admins` kosong.
-Setiap insert berita dan produk memakai `ON CONFLICT(slug) DO NOTHING`, sehingga aman bila
-beberapa permintaan pertama berjalan bersamaan.
+Saat koneksi pertama, aplikasi menjalankan `db/schema.sql`, mengisi data awal hanya jika tabel `news`
+atau `products` masih kosong, dan membuat superuser pertama dari environment bila tabel `admins`
+kosong. Setiap insert data awal berita dan produk memakai `ON CONFLICT (slug) DO NOTHING`, sehingga
+aman bila beberapa permintaan pertama berjalan bersamaan. Pendaftaran email memakai
+`ON CONFLICT DO NOTHING RETURNING id`, sehingga alamat yang sudah ada tidak membuat duplikat.
 
 ## Docker
 
-Prasyarat: Docker Desktop atau Docker Engine dengan Compose.
+Prasyarat: Docker Desktop atau Docker Engine dengan Compose, serta database PostgreSQL yang bisa
+diakses dari kontainer. Kontainer tidak menyimpan database di dalam image atau volume.
 
 ```bash
+cp .env.example .env
+# isi DATABASE_URL di .env
 docker compose up --build
 ```
 
-Buka `http://localhost:3000`. Saat kontainer pertama kali berjalan, `scripts/seed.mjs` membuat
-database di volume `nexa-data` dan mengisi data contoh jika masih kosong. Data tetap ada setelah
-kontainer dihentikan atau dibangun ulang. Kontainer memakai SQLite lokal; isi variabel Turso hanya
-bila memang ingin menghubungkan kontainer ke database Turso.
+Di PowerShell, gunakan `Copy-Item .env.example .env`.
 
-Nilai bawaan bisa diganti lewat file `.env` di folder proyek sebelum menjalankan Compose:
+Buka `http://localhost:3000`. Compose membaca `.env` dan meneruskan `DATABASE_URL`,
+`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, dan `COOKIE_SECURE` ke kontainer. Bila
+`DATABASE_URL` kosong, Compose berhenti dengan pesan yang menjelaskan variabel yang kurang.
+
+Data tetap ada setelah kontainer dihentikan atau dibangun ulang karena tersimpan di PostgreSQL.
+Menghentikan kontainer tidak menghapus data. Untuk mereset database, jalankan dari folder proyek:
+
+```bash
+npm run db:reset -- --ya
+npm run db:seed
+```
+
+Nilai bawaan bisa diganti lewat `.env`:
 
 ```dotenv
 ADMIN_EMAIL=superuser@nexa.local
 ADMIN_PASSWORD=ganti-kata-sandi-ini
 ADMIN_SESSION_SECRET=ganti-dengan-string-acak-yang-panjang
+DATABASE_URL=postgres://avnadmin:password@host:port/defaultdb?sslmode=require
 COOKIE_SECURE=false
 ```
 
-Akun superuser dibuat sekali saat volume data masih kosong. Untuk memakai akun lain, hapus volume
-dengan `docker compose down -v` sebelum menjalankan ulang, atau tambahkan akun lewat panel.
+Superuser dibuat sekali saat tabel `admins` masih kosong. Untuk memakai akun lain, tambahkan lewat
+panel atau reset database.
 
 Hentikan kontainer:
 
@@ -426,27 +509,20 @@ Hentikan kontainer:
 docker compose down
 ```
 
-Hapus kontainer beserta volume database (data akan hilang):
-
-```bash
-docker compose down -v
-```
-
 Dockerfile memakai tiga tahap: instalasi dependency, build Next.js, lalu runtime Node Alpine dengan
 output `standalone`. Build membutuhkan koneksi internet untuk mengunduh dependency dan font.
 
 ## Perintah npm
 
-| Perintah          | Fungsi                                             |
-| ----------------- | -------------------------------------------------- |
-| `npm run dev`     | Server pengembangan di port 3000                   |
-| `npm run build`   | Build produksi dan menyiapkan output standalone     |
-| `npm start`       | Menjalankan `standalone/server.js` hasil build      |
-| `npm run lint`    | Menjalankan ESLint                                 |
-| `npm run db:seed` | Membuat skema dan mengisi data contoh bila kosong  |
-| `npm run db:check`| Menampilkan jumlah baris per tabel (lokal/Turso)   |
-| `npm run db:fill` | Mengisi data awal ke Turso yang masih kosong       |
-| `npm run db:reset`| Menghapus database lokal                           |
+| Perintah           | Fungsi                                                   |
+| ------------------ | -------------------------------------------------------- |
+| `npm run dev`      | Server pengembangan di port 3000                         |
+| `npm run build`    | Build produksi dan menyiapkan output standalone          |
+| `npm start`        | Menjalankan `standalone/server.js` hasil build           |
+| `npm run lint`     | Menjalankan ESLint                                       |
+| `npm run db:seed`  | Membuat skema dan mengisi data contoh bila kosong        |
+| `npm run db:check` | Menampilkan tabel dan jumlah baris di database tujuan    |
+| `npm run db:reset` | Menghapus tabel aplikasi; wajib dengan `-- --ya`         |
 
 ## Catatan demo
 
