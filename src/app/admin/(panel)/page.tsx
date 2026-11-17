@@ -12,11 +12,13 @@ export const metadata: Metadata = {
   title: "Ringkasan",
 };
 
-export default function AdminDashboardPage() {
-  const stats = getNewsStats();
-  const inbox = getInboxStats();
-  const recentNews = listNews({ status: "all", limit: 5 });
-  const recentMessages = listMessages(4);
+export default async function AdminDashboardPage() {
+  const [stats, inbox, recentNews, recentMessages] = await Promise.all([
+    getNewsStats(),
+    getInboxStats(),
+    listNews({ status: "all", limit: 5 }),
+    listMessages(4),
+  ]);
 
   const cards = [
     {

@@ -29,6 +29,14 @@ export async function logoutAction() {
   redirect("/admin/masuk");
 }
 
+// Input datetime-local tidak membawa zona waktu; admin mengisinya dalam WITA.
+function parseWitaDateTime(value: string) {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!match) return new Date(value);
+  const seconds = match[3] ? `:${match[3]}` : "";
+  return new Date(`${match[1]}T${match[2]}${seconds}+08:00`);
+}
+
 function parseNewsForm(formData: FormData): {
   input?: {
     title: string;
@@ -92,7 +100,7 @@ function parseNewsForm(formData: FormData): {
 
   let publishedAt: string | null = null;
   if (publishedAtRaw) {
-    const parsed = new Date(publishedAtRaw);
+    const parsed = parseWitaDateTime(publishedAtRaw);
     if (Number.isNaN(parsed.getTime())) {
       fieldErrors.publishedAt = "Tanggal terbit tidak valid.";
     } else {
@@ -145,7 +153,7 @@ export async function createNewsAction(
     };
   }
 
-  const id = createNews(parsed.input);
+  const id = await createNews(parsed.input);
   revalidateNews(parsed.input.slug || undefined);
   redirect(`/admin/berita/${id}?ok=dibuat`);
 }
@@ -166,7 +174,7 @@ export async function updateNewsAction(
     };
   }
 
-  const updated = updateNews(id, parsed.input);
+  const updated = await updateNews(id, parsed.input);
   if (!updated) redirect("/admin/berita?error=tidak-ditemukan");
 
   revalidateNews(parsed.input.slug);
@@ -175,7 +183,7 @@ export async function updateNewsAction(
 
 export async function deleteNewsAction(id: number) {
   await requireAdmin();
-  const deleted = deleteNews(id);
+  const deleted = await deleteNews(id);
   revalidateNews();
   redirect(deleted ? "/admin/berita?ok=dihapus" : "/admin/berita?error=tidak-ditemukan");
 }

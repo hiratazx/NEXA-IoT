@@ -39,11 +39,13 @@ const useCases = [
   },
 ];
 
-export default function HomePage() {
-  const products = featuredProducts(4);
-  const latest = listNews({ limit: 3 });
-  const categories = getProductCategories();
-  const totalProducts = getProductCount();
+export default async function HomePage() {
+  const [products, latest, categories, totalProducts] = await Promise.all([
+    featuredProducts(4),
+    listNews({ limit: 3 }),
+    getProductCategories(),
+    getProductCount(),
+  ]);
   const heroProduct = products[0];
 
   return (
@@ -332,20 +334,20 @@ export default function HomePage() {
 
             <dl className="mt-8 space-y-4 border-t border-line pt-6 text-sm">
               <div>
-                <dt className="text-xs font-semibold text-muted">Email demo</dt>
+                <dt className="text-xs font-semibold text-muted">Email</dt>
                 <dd className="mt-1">
-                  <a className="link-underline" href="mailto:halo@nexa-iot.example">
-                    halo@nexa-iot.example
+                  <a className="link-underline" href="mailto:nexa@hiratazx.dev">
+                    nexa@hiratazx.dev
                   </a>
                 </dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-muted">Lokasi</dt>
-                <dd className="mt-1">Bandung, Jawa Barat</dd>
+                <dd className="mt-1">Denpasar, Bali</dd>
               </div>
               <div>
                 <dt className="text-xs font-semibold text-muted">Jam layanan</dt>
-                <dd className="mt-1">Senin sampai Sabtu, 09.00 sampai 17.00 WIB</dd>
+                <dd className="mt-1">Senin sampai Sabtu, 09.00 sampai 17.00 WITA</dd>
               </div>
             </dl>
             <p className="mt-5 max-w-sm text-xs leading-relaxed text-muted">

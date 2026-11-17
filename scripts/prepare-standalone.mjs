@@ -1,6 +1,11 @@
 import { cpSync, existsSync } from "node:fs";
 import path from "node:path";
 
+if (process.env.VERCEL) {
+  console.log("Build Vercel: keluaran standalone tidak dipakai.");
+  process.exit(0);
+}
+
 const root = process.cwd();
 const standalone = path.join(root, ".next", "standalone");
 

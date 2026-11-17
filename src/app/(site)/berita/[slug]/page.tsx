@@ -13,7 +13,7 @@ type Params = Promise<{ slug: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const news = getNewsBySlug(slug);
+  const news = await getNewsBySlug(slug);
   if (!news) return { title: "Catatan tidak ditemukan" };
   return {
     title: news.title,
@@ -30,11 +30,11 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function NewsDetailPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const news = getNewsBySlug(slug);
+  const news = await getNewsBySlug(slug);
   if (!news) notFound();
 
-  incrementNewsViews(news.id);
-  const related = getRelatedNews(news.category, news.id, 2);
+  await incrementNewsViews(news.id);
+  const related = await getRelatedNews(news.category, news.id, 2);
   const published = news.publishedAt || news.createdAt;
 
   return (

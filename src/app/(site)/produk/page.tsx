@@ -25,9 +25,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
     ? kategori
     : undefined;
   const invalidCategory = Boolean(kategori && !selected);
-  const products = selected ? listProducts(selected) : listProducts();
-  const categories = getProductCategories();
-  const total = getProductCount();
+  const [products, categories, total] = await Promise.all([
+    selected ? listProducts(selected) : listProducts(),
+    getProductCategories(),
+    getProductCount(),
+  ]);
 
   return (
     <>

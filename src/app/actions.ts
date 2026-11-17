@@ -45,7 +45,7 @@ export async function sendContactMessage(
     };
   }
 
-  createMessage({ name, email, topic, message });
+  await createMessage({ name, email, topic, message });
   revalidatePath("/admin/pesan");
   revalidatePath("/admin");
 
@@ -68,7 +68,7 @@ export async function subscribeEmail(
     return { error: "Tulis alamat email yang valid." };
   }
 
-  const result = subscribe(email);
+  const result = await subscribe(email);
   revalidatePath("/admin/langganan");
   revalidatePath("/admin");
 

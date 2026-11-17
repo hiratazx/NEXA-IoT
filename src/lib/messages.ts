@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { dbAll, dbGet, dbRun } from "@/lib/db";
 
 export type ContactInput = {
   name: string;
@@ -7,48 +7,52 @@ export type ContactInput = {
   message: string;
 };
 
-export function createMessage(input: ContactInput) {
-  db.prepare(
+export async function createMessage(input: ContactInput) {
+  await dbRun(
     "INSERT INTO messages (name, email, topic, message) VALUES (?, ?, ?, ?)",
-  ).run(input.name, input.email, input.topic, input.message);
+    [input.name, input.email, input.topic, input.message],
+  );
 }
 
-export function subscribe(email: string) {
-  const existing = db
-    .prepare("SELECT id FROM subscribers WHERE lower(email) = lower(?)")
-    .get(email) as { id: number } | undefined;
+export async function subscribe(email: string) {
+  const existing = await dbGet<{ id: number }>(
+    "SELECT id FROM subscribers WHERE lower(email) = lower(?)",
+    [email],
+  );
   if (existing) return { created: false };
-  db.prepare("INSERT INTO subscribers (email) VALUES (?)").run(email);
+  await dbRun("INSERT INTO subscribers (email) VALUES (?)", [email]);
   return { created: true };
 }
 
-export function getInboxStats() {
-  const messages = db.prepare("SELECT COUNT(*) AS total FROM messages").get() as {
-    total: number;
+export async function getInboxStats() {
+  const messages = await dbGet<{ total: number }>(
+    "SELECT COUNT(*) AS total FROM messages",
+  );
+  const subscribers = await dbGet<{ total: number }>(
+    "SELECT COUNT(*) AS total FROM subscribers",
+  );
+  return {
+    messages: Number(messages?.total ?? 0),
+    subscribers: Number(subscribers?.total ?? 0),
   };
-  const subscribers = db.prepare("SELECT COUNT(*) AS total FROM subscribers").get() as {
-    total: number;
-  };
-  return { messages: messages.total, subscribers: subscribers.total };
 }
 
-export function listMessages(limit = 20) {
-  return db
-    .prepare(
-      "SELECT id, name, email, topic, message, created_at FROM messages ORDER BY created_at DESC LIMIT ?",
-    )
-    .all(limit) as {
+export async function listMessages(limit = 20) {
+  return dbAll<{
     id: number;
     name: string;
     email: string;
     topic: string;
     message: string;
     created_at: string;
-  }[];
+  }>("SELECT id, name, email, topic, message, created_at FROM messages ORDER BY created_at DESC LIMIT ?", [
+    limit,
+  ]);
 }
 
-export function listSubscribers(limit = 50) {
-  return db
-    .prepare("SELECT id, email, created_at FROM subscribers ORDER BY created_at DESC LIMIT ?")
-    .all(limit) as { id: number; email: string; created_at: string }[];
+export async function listSubscribers(limit = 50) {
+  return dbAll<{ id: number; email: string; created_at: string }>(
+    "SELECT id, email, created_at FROM subscribers ORDER BY created_at DESC LIMIT ?",
+    [limit],
+  );
 }

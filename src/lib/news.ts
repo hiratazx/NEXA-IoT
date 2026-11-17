@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { dbAll, dbGet, dbRun } from "@/lib/db";
 import { NEWS_CATEGORIES } from "@/lib/news-form";
 import { slugify, uniqueNewsSlug } from "@/lib/slug";
 
@@ -105,7 +105,7 @@ function whereClause({ status = "published", category, query }: ListOptions) {
   };
 }
 
-export function listNews(options: ListOptions = {}): News[] {
+export async function listNews(options: ListOptions = {}): Promise<News[]> {
   const { sql, params } = whereClause(options);
   const limit = options.limit ?? 50;
   const offset = options.offset ?? 0;
@@ -114,92 +114,95 @@ export function listNews(options: ListOptions = {}): News[] {
       ? "featured DESC, COALESCE(published_at, created_at) DESC"
       : "COALESCE(published_at, created_at) DESC";
 
-  const rows = db
-    .prepare(
-      `SELECT * FROM news ${sql} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    )
-    .all(...params, limit, offset) as NewsRow[];
+  const rows = await dbAll<NewsRow>(
+    `SELECT * FROM news ${sql} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+  );
 
   return rows.map(mapNews);
 }
 
-export function countNews(options: ListOptions = {}) {
+export async function countNews(options: ListOptions = {}) {
   const { sql, params } = whereClause(options);
-  const row = db
-    .prepare(`SELECT COUNT(*) AS total FROM news ${sql}`)
-    .get(...params) as { total: number };
-  return row.total;
+  const row = await dbGet<{ total: number }>(
+    `SELECT COUNT(*) AS total FROM news ${sql}`,
+    params,
+  );
+  return Number(row?.total ?? 0);
 }
 
-export function getNewsBySlug(slug: string): News | null {
-  const row = db
-    .prepare("SELECT * FROM news WHERE slug = ? AND status = 'published'")
-    .get(slug) as NewsRow | undefined;
+export async function getNewsBySlug(slug: string): Promise<News | null> {
+  const row = await dbGet<NewsRow>(
+    "SELECT * FROM news WHERE slug = ? AND status = 'published'",
+    [slug],
+  );
   return row ? mapNews(row) : null;
 }
 
-export function getNewsById(id: number): News | null {
-  const row = db.prepare("SELECT * FROM news WHERE id = ?").get(id) as NewsRow | undefined;
+export async function getNewsById(id: number): Promise<News | null> {
+  const row = await dbGet<NewsRow>("SELECT * FROM news WHERE id = ?", [id]);
   return row ? mapNews(row) : null;
 }
 
-export function getRelatedNews(category: string, excludeId: number, limit = 2): News[] {
-  const rows = db
-    .prepare(
-      `SELECT * FROM news
-       WHERE status = 'published' AND category = ? AND id != ?
-       ORDER BY COALESCE(published_at, created_at) DESC
-       LIMIT ?`,
-    )
-    .all(category, excludeId, limit) as NewsRow[];
+export async function getRelatedNews(
+  category: string,
+  excludeId: number,
+  limit = 2,
+): Promise<News[]> {
+  const rows = await dbAll<NewsRow>(
+    `SELECT * FROM news
+     WHERE status = 'published' AND category = ? AND id != ?
+     ORDER BY COALESCE(published_at, created_at) DESC
+     LIMIT ?`,
+    [category, excludeId, limit],
+  );
   return rows.map(mapNews);
 }
 
-export function getNewsCategories() {
-  return db
-    .prepare(
-      `SELECT category, COUNT(*) AS total FROM news
-       WHERE status = 'published' GROUP BY category ORDER BY total DESC, category ASC`,
-    )
-    .all() as { category: string; total: number }[];
+export async function getNewsCategories() {
+  return dbAll<{ category: string; total: number }>(
+    `SELECT category, COUNT(*) AS total FROM news
+     WHERE status = 'published' GROUP BY category ORDER BY total DESC, category ASC`,
+  );
 }
 
-export function incrementNewsViews(id: number) {
-  db.prepare("UPDATE news SET views = views + 1 WHERE id = ?").run(id);
+export async function incrementNewsViews(id: number) {
+  await dbRun("UPDATE news SET views = views + 1 WHERE id = ?", [id]);
 }
 
-export function getNewsStats() {
-  const row = db
-    .prepare(
-      `SELECT
-         COUNT(*) AS total,
-         SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published,
-         SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft,
-         COALESCE(SUM(views), 0) AS views
-       FROM news`,
-    )
-    .get() as { total: number; published: number; draft: number; views: number };
+export async function getNewsStats() {
+  const row = await dbGet<{
+    total: number;
+    published: number;
+    draft: number;
+    views: number;
+  }>(
+    `SELECT
+       COUNT(*) AS total,
+       SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published,
+       SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft,
+       COALESCE(SUM(views), 0) AS views
+     FROM news`,
+  );
   return {
-    total: row.total,
-    published: row.published ?? 0,
-    draft: row.draft ?? 0,
-    views: row.views ?? 0,
+    total: Number(row?.total ?? 0),
+    published: Number(row?.published ?? 0),
+    draft: Number(row?.draft ?? 0),
+    views: Number(row?.views ?? 0),
   };
 }
 
-export function createNews(input: NewsInput) {
-  const slug = uniqueNewsSlug(input.slug?.trim() || slugify(input.title));
+export async function createNews(input: NewsInput) {
+  const slug = await uniqueNewsSlug(input.slug?.trim() || slugify(input.title));
   const stamp = new Date().toISOString();
   const publishedAt =
     input.status === "published" ? input.publishedAt || stamp : null;
 
-  const result = db
-    .prepare(
-      `INSERT INTO news
-        (title, slug, category, excerpt, content, image, author, status, featured, published_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
+  const result = await dbRun(
+    `INSERT INTO news
+      (title, slug, category, excerpt, content, image, author, status, featured, published_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
       input.title,
       slug,
       input.category,
@@ -212,46 +215,48 @@ export function createNews(input: NewsInput) {
       publishedAt,
       stamp,
       stamp,
-    );
+    ],
+  );
 
   return Number(result.lastInsertRowid);
 }
 
-export function updateNews(id: number, input: NewsInput) {
-  const current = getNewsById(id);
+export async function updateNews(id: number, input: NewsInput) {
+  const current = await getNewsById(id);
   if (!current) return false;
 
-  const slug = uniqueNewsSlug(input.slug?.trim() || slugify(input.title), id);
+  const slug = await uniqueNewsSlug(input.slug?.trim() || slugify(input.title), id);
   const now = new Date().toISOString();
   const publishedAt =
     input.status === "published"
       ? input.publishedAt || current.publishedAt || now
       : null;
 
-  db.prepare(
+  await dbRun(
     `UPDATE news SET
       title = ?, slug = ?, category = ?, excerpt = ?, content = ?, image = ?,
       author = ?, status = ?, featured = ?, published_at = ?, updated_at = ?
      WHERE id = ?`,
-  ).run(
-    input.title,
-    slug,
-    input.category,
-    input.excerpt,
-    input.content,
-    input.image,
-    input.author,
-    input.status,
-    input.featured ? 1 : 0,
-    publishedAt,
-    now,
-    id,
+    [
+      input.title,
+      slug,
+      input.category,
+      input.excerpt,
+      input.content,
+      input.image,
+      input.author,
+      input.status,
+      input.featured ? 1 : 0,
+      publishedAt,
+      now,
+      id,
+    ],
   );
 
   return true;
 }
 
-export function deleteNews(id: number) {
-  const result = db.prepare("DELETE FROM news WHERE id = ?").run(id);
+export async function deleteNews(id: number) {
+  const result = await dbRun("DELETE FROM news WHERE id = ?", [id]);
   return result.changes > 0;
 }

@@ -33,9 +33,11 @@ export default async function AdminNewsPage({ searchParams }: { searchParams: Se
   const status: StatusFilter =
     params.status === "published" || params.status === "draft" ? params.status : "all";
   const query = (params.q || "").trim();
-  const news = listNews({ status, query: query || undefined, limit: 100 });
-  const filteredTotal = countNews({ status, query: query || undefined });
-  const stats = getNewsStats();
+  const [news, filteredTotal, stats] = await Promise.all([
+    listNews({ status, query: query || undefined, limit: 100 }),
+    countNews({ status, query: query || undefined }),
+    getNewsStats(),
+  ]);
 
   const tabHref = (value: StatusFilter) => {
     const next = new URLSearchParams();

@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { dbGet } from "@/lib/db";
 
 export function slugify(value: string) {
   return value
@@ -10,15 +10,16 @@ export function slugify(value: string) {
     .slice(0, 90);
 }
 
-export function uniqueNewsSlug(base: string, excludeId?: number) {
+export async function uniqueNewsSlug(base: string, excludeId?: number) {
   const root = base || "berita";
   let candidate = root;
   let counter = 2;
 
   while (true) {
-    const row = db
-      .prepare("SELECT id FROM news WHERE slug = ? AND id != ?")
-      .get(candidate, excludeId ?? -1) as { id: number } | undefined;
+    const row = await dbGet<{ id: number }>(
+      "SELECT id FROM news WHERE slug = ? AND id != ?",
+      [candidate, excludeId ?? -1],
+    );
     if (!row) return candidate;
     candidate = `${root}-${counter}`;
     counter += 1;

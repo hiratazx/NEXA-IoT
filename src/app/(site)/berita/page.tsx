@@ -17,16 +17,18 @@ type SearchParams = Promise<{ q?: string; kategori?: string }>;
 export default async function NewsIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const { q, kategori } = await searchParams;
   const query = (q || "").trim();
-  const categories = getNewsCategories();
+  const categories = await getNewsCategories();
   const selected = kategori && categories.some((item) => item.category === kategori)
     ? kategori
     : undefined;
   const invalidCategory = Boolean(kategori && !selected);
 
-  const news = selected || query
-    ? listNews({ query: query || undefined, category: selected, limit: 60 })
-    : listNews({ limit: 60 });
-  const total = countNews({ category: selected, query: query || undefined });
+  const [news, total] = await Promise.all([
+    selected || query
+      ? listNews({ query: query || undefined, category: selected, limit: 60 })
+      : listNews({ limit: 60 }),
+    countNews({ category: selected, query: query || undefined }),
+  ]);
 
   const filterHref = (category?: string) => {
     const params = new URLSearchParams();

@@ -6,11 +6,18 @@ const COOKIE_NAME = "nexa_admin";
 const SESSION_HOURS = 8;
 
 function sessionSecret() {
-  return process.env.ADMIN_SESSION_SECRET || "nexa-local-dev-secret-change-me";
+  return (
+    process.env.ADMIN_SESSION_SECRET ||
+    (process.env.ADMIN_PASSWORD
+      ? `${process.env.ADMIN_PASSWORD}:nexa-session`
+      : "nexa-local-dev-secret-change-me")
+  );
 }
 
 function adminPassword() {
-  return process.env.ADMIN_PASSWORD || "nexa-admin";
+  if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
+  // Vercel wajib memakai ADMIN_PASSWORD dari environment, bukan kata sandi demo.
+  return process.env.VERCEL ? "" : "nexa-admin";
 }
 
 function safeEqual(left: string, right: string) {
@@ -20,7 +27,8 @@ function safeEqual(left: string, right: string) {
 }
 
 export function checkPassword(candidate: string) {
-  return safeEqual(candidate, adminPassword());
+  const expected = adminPassword();
+  return expected.length > 0 && safeEqual(candidate, expected);
 }
 
 function sign(payload: string) {
@@ -36,7 +44,7 @@ export async function createAdminSession() {
   store.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: process.env.COOKIE_SECURE === "true" || Boolean(process.env.VERCEL),
     path: "/",
     maxAge: SESSION_HOURS * 60 * 60,
   });

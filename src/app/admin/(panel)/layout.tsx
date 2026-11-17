@@ -7,8 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
-  const news = getNewsStats();
-  const inbox = getInboxStats();
+  const [news, inbox] = await Promise.all([getNewsStats(), getInboxStats()]);
 
   return (
     <AdminShell counts={{ news: news.total, inbox: inbox.messages }}>

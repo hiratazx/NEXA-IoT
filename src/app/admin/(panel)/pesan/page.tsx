@@ -10,9 +10,8 @@ export const metadata: Metadata = {
   title: "Pesan",
 };
 
-export default function AdminMessagesPage() {
-  const messages = listMessages(100);
-  const stats = getInboxStats();
+export default async function AdminMessagesPage() {
+  const [messages, stats] = await Promise.all([listMessages(100), getInboxStats()]);
 
   return (
     <div>

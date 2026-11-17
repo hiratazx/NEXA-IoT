@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { dbAll, dbGet } from "@/lib/db";
 
 export type Product = {
   id: number;
@@ -61,40 +61,40 @@ export const PRODUCT_CATEGORIES = [
   "Edukasi & Maker",
 ] as const;
 
-export function listProducts(category?: string): Product[] {
+export async function listProducts(category?: string): Promise<Product[]> {
   const rows = category
-    ? (db
-        .prepare("SELECT * FROM products WHERE category = ? ORDER BY sort_order ASC, name ASC")
-        .all(category) as ProductRow[])
-    : (db
-        .prepare("SELECT * FROM products ORDER BY sort_order ASC, name ASC")
-        .all() as ProductRow[]);
+    ? await dbAll<ProductRow>(
+        "SELECT * FROM products WHERE category = ? ORDER BY sort_order ASC, name ASC",
+        [category],
+      )
+    : await dbAll<ProductRow>(
+        "SELECT * FROM products ORDER BY sort_order ASC, name ASC",
+      );
   return rows.map(mapProduct);
 }
 
-export function featuredProducts(limit = 4): Product[] {
-  const rows = db
-    .prepare("SELECT * FROM products WHERE featured = 1 ORDER BY sort_order ASC LIMIT ?")
-    .all(limit) as ProductRow[];
+export async function featuredProducts(limit = 4): Promise<Product[]> {
+  const rows = await dbAll<ProductRow>(
+    "SELECT * FROM products WHERE featured = 1 ORDER BY sort_order ASC LIMIT ?",
+    [limit],
+  );
   return rows.map(mapProduct);
 }
 
-export function getProductBySlug(slug: string): Product | null {
-  const row = db
-    .prepare("SELECT * FROM products WHERE slug = ?")
-    .get(slug) as ProductRow | undefined;
+export async function getProductBySlug(slug: string): Promise<Product | null> {
+  const row = await dbGet<ProductRow>("SELECT * FROM products WHERE slug = ?", [
+    slug,
+  ]);
   return row ? mapProduct(row) : null;
 }
 
-export function getProductCategories() {
-  return db
-    .prepare(
-      "SELECT category, COUNT(*) AS total FROM products GROUP BY category ORDER BY category ASC",
-    )
-    .all() as { category: string; total: number }[];
+export async function getProductCategories() {
+  return dbAll<{ category: string; total: number }>(
+    "SELECT category, COUNT(*) AS total FROM products GROUP BY category ORDER BY category ASC",
+  );
 }
 
-export function getProductCount() {
-  const row = db.prepare("SELECT COUNT(*) AS total FROM products").get() as { total: number };
-  return row.total;
+export async function getProductCount() {
+  const row = await dbGet<{ total: number }>("SELECT COUNT(*) AS total FROM products");
+  return Number(row?.total ?? 0);
 }

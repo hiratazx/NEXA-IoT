@@ -16,7 +16,7 @@ type SearchParams = Promise<{ ok?: string; error?: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { id } = await params;
-  const news = getNewsById(Number(id));
+  const news = await getNewsById(Number(id));
   return { title: news ? `Ubah: ${news.title}` : "Berita tidak ditemukan" };
 }
 
@@ -32,7 +32,7 @@ export default async function AdminEditNewsPage({
   const newsId = Number(id);
 
   if (!Number.isInteger(newsId) || newsId < 1) notFound();
-  const news = getNewsById(newsId);
+  const news = await getNewsById(newsId);
   if (!news) notFound();
 
   return (

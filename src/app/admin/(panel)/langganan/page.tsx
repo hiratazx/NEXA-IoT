@@ -10,9 +10,11 @@ export const metadata: Metadata = {
   title: "Langganan",
 };
 
-export default function AdminSubscribersPage() {
-  const subscribers = listSubscribers(200);
-  const stats = getInboxStats();
+export default async function AdminSubscribersPage() {
+  const [subscribers, stats] = await Promise.all([
+    listSubscribers(200),
+    getInboxStats(),
+  ]);
 
   return (
     <div>
