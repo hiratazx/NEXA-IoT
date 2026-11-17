@@ -27,6 +27,9 @@ tautan dari situs publik.
 - Daftar berita dengan filter status dan pencarian.
 - Membuat, mengubah, menerbitkan, menyimpan sebagai draf, dan menghapus berita.
 - Berita yang diterbitkan langsung tampil di situs publik; draf tidak tampil.
+- Kelola produk: daftar dengan filter kategori dan pencarian, tambah, ubah, dan hapus.
+- Formulir produk berisi harga, stok, kategori, foto, penanda unggulan, urutan tampil, dan
+  spesifikasi bebas.
 - Daftar pesan masuk dan alamat email pelanggan.
 
 ## Stack
@@ -63,10 +66,11 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │  │  │  ├─ (panel)/             Halaman admin yang dilindungi
 │  │  │  │  ├─ page.tsx          Ringkasan
 │  │  │  │  ├─ berita/           Daftar, tambah, dan ubah berita
+│  │  │  │  ├─ produk/           Daftar, tambah, dan ubah produk
 │  │  │  │  ├─ pesan/            Pesan masuk
 │  │  │  │  └─ langganan/        Daftar email
 │  │  │  ├─ masuk/               Halaman masuk admin
-│  │  │  ├─ actions.ts           Server action login dan CRUD berita
+│  │  │  ├─ actions.ts           Server action login, CRUD berita, dan CRUD produk
 │  │  │  └─ layout.tsx           Metadata admin
 │  │  ├─ actions.ts              Server action kontak dan langganan
 │  │  ├─ globals.css             Token warna, tipografi, komponen dasar
@@ -74,7 +78,7 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │  │  ├─ not-found.tsx
 │  │  └─ robots.ts
 │  ├─ components/
-│  │  ├─ admin/                  Shell admin, form berita, dialog hapus, flash
+│  │  ├─ admin/                  Shell admin, form berita dan produk, dialog hapus, flash
 │  │  ├─ forms/                  Formulir kontak dan langganan
 │  │  ├─ article-content.tsx     Perender isi berita (paragraf, subjudul, daftar)
 │  │  ├─ brand.tsx
@@ -91,7 +95,8 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │     ├─ messages.ts             Query pesan dan langganan
 │     ├─ news-form.ts            Tipe dan kategori untuk form berita
 │     ├─ news.ts                 Query dan CRUD berita
-│     ├─ products.ts             Query katalog
+│     ├─ product-form.ts         Tipe, kategori, dan status stok produk
+│     ├─ products.ts             Query katalog dan CRUD produk
 │     ├─ seed-data.json          Data awal 13 berita dan 10 produk
 │     ├─ seed.ts                 Seed otomatis untuk database Turso
 │     └─ slug.ts                 Pembuat slug unik
@@ -200,6 +205,15 @@ Alur CRUD berita:
 Isi berita memakai teks sederhana: pisahkan paragraf dengan baris kosong, awali subjudul dengan
 `## `, dan awali daftar dengan `- `.
 
+Alur kelola produk:
+
+1. Buka **Produk** untuk melihat 10 produk awal beserta harga dan status stok.
+2. **Tambah produk** untuk membuat produk baru. Harga diisi angka rupiah tanpa titik, misalnya
+   `385000`. Spesifikasi ditulis sebagai pasangan nama dan nilai, maksimal 12 baris.
+3. Produk langsung tampil di `/produk` setelah disimpan, dan di bagian produk unggulan beranda bila
+   ditandai unggulan.
+4. **Hapus** membuka dialog konfirmasi sebelum produk dihapus permanen.
+
 ## Rute
 
 | Rute                    | Akses   | Isi                                  |
@@ -214,6 +228,9 @@ Isi berita memakai teks sederhana: pisahkan paragraf dengan baris kosong, awali 
 | `/admin/berita`         | Admin   | Daftar dan filter berita             |
 | `/admin/berita/baru`    | Admin   | Formulir berita baru                 |
 | `/admin/berita/[id]`    | Admin   | Formulir ubah berita                 |
+| `/admin/produk`         | Admin   | Daftar, filter, dan cari produk      |
+| `/admin/produk/baru`    | Admin   | Formulir produk baru                 |
+| `/admin/produk/[id]`    | Admin   | Formulir ubah produk                 |
 | `/admin/pesan`          | Admin   | Pesan dari formulir kontak           |
 | `/admin/langganan`      | Admin   | Email dari formulir langganan        |
 
@@ -241,8 +258,8 @@ Query berita berada di `src/lib/news.ts`: `listNews`, `getNewsBySlug`, `createNe
 dan `deleteNews`. Halaman publik hanya membaca status `published`; panel admin membaca semua status.
 Slug dibuat dari judul dan diberi akhiran angka bila sudah dipakai.
 
-Data berita dikelola lewat admin. Data produk berasal dari seed dan tidak punya antarmuka CRUD pada
-versi ini.
+Data berita dan produk dikelola lewat panel admin. Halaman publik hanya membaca tabel `products`,
+sehingga perubahan produk langsung terlihat di katalog.
 
 Di Vercel, `src/lib/seed.ts` membuat skema lalu mengisi data awal hanya jika tabel `news` atau
 `products` masih kosong. Setiap insert memakai `ON CONFLICT(slug) DO NOTHING`, sehingga aman bila
@@ -298,7 +315,8 @@ output `standalone`. Build membutuhkan koneksi internet untuk mengunduh dependen
 ## Catatan demo
 
 - Ini bukan toko dengan pembayaran. Tidak ada keranjang, checkout, atau pengiriman.
-- Harga, stok, dan jam layanan adalah data contoh.
+- Harga, stok, dan jam layanan adalah data contoh. Produk hasil seed tetap memakai foto dari
+  `public/img/produk`; produk baru bisa memakai path gambar yang sama atau URL https.
 - Kontak resmi demo: `nexa@hiratazx.dev`, Denpasar, Bali.
 - Semua tanggal dan waktu ditampilkan dalam WITA (`Asia/Makassar`, UTC+8), termasuk input tanggal
   terbit di panel admin.

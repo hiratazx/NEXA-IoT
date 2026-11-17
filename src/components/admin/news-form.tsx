@@ -416,7 +416,7 @@ export function NewsForm({ mode, id, initial, publicHref }: Props) {
             </Link>
           )}
           <p className="mt-3 text-[0.72rem] leading-relaxed text-muted">
-            Perubahan langsung masuk ke database SQLite setelah disimpan.
+            Perubahan langsung masuk ke database setelah disimpan.
           </p>
         </div>
       </aside>
