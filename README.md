@@ -1,7 +1,8 @@
 # NEXA IoT
 
 Toko komponen IoT dengan situs publik dan panel admin untuk mengelola berita. Dibuat sebagai
-proyek tugas kuliah dengan Next.js App Router, SQLite, dan Docker.
+proyek tugas kuliah dengan Next.js App Router, SQLite, Docker, dan dukungan deploy Vercel lewat
+Turso Cloud.
 
 Situs publik berisi katalog produk, halaman detail produk, daftar berita, halaman baca berita,
 formulir kontak, dan formulir langganan. Panel admin hanya bisa dibuka lewat URL langsung, tanpa
@@ -16,7 +17,7 @@ tautan dari situs publik.
 - Katalog produk dengan filter kategori dan halaman detail berisi spesifikasi.
 - Daftar berita dengan filter kategori dan pencarian, halaman baca dengan penghitung kunjungan,
   serta berita terkait.
-- Formulir kontak dan langganan yang menyimpan data ke SQLite.
+- Formulir kontak dan langganan yang menyimpan data ke database.
 - Halaman 404, metadata halaman, dan `robots.txt` yang menutup jalur admin.
 
 **Panel admin**
@@ -30,16 +31,18 @@ tautan dari situs publik.
 
 ## Stack
 
-| Bagian      | Teknologi                                             |
-| ----------- | ----------------------------------------------------- |
-| Framework   | Next.js 16.4 (App Router, Server Actions)              |
-| Bahasa      | TypeScript 5.9                                        |
-| UI          | React 19.3 dan Tailwind CSS 4                         |
-| Database    | SQLite lewat modul bawaan Node.js `node:sqlite`        |
+| Bagian      | Teknologi                                              |
+| ----------- | ------------------------------------------------------ |
+| Framework   | Next.js 16.4 (App Router, Server Actions)               |
+| Bahasa      | TypeScript 5.9                                         |
+| UI          | React 19.3 dan Tailwind CSS 4                          |
+| Database    | `node:sqlite` lokal dan Turso Cloud (libSQL) di Vercel |
 | Autentikasi | Kata sandi admin dan cookie sesi HMAC                  |
-| Container   | Docker multi-stage, output Next.js `standalone`        |
+| Container   | Docker multi-stage, output Next.js `standalone`         |
+| Deploy      | Vercel dengan integrasi Turso Cloud satu klik           |
 
-Tidak ada ORM dan tidak ada layanan eksternal. Query SQL ditulis langsung di `src/lib`.
+Tidak ada ORM. Query SQL ditulis langsung di `src/lib`. Mode lokal memakai file SQLite, sedangkan
+Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 
 ## Struktur sumber
 
@@ -48,7 +51,7 @@ Tidak ada ORM dan tidak ada layanan eksternal. Query SQL ditulis langsung di `sr
 ├─ db/
 │  └─ schema.sql                 Skema tabel news, products, messages, subscribers
 ├─ scripts/
-│  ├─ seed.mjs                   Mengisi data contoh jika tabel masih kosong
+│  ├─ seed.mjs                   Mengisi data contoh lokal jika tabel masih kosong
 │  └─ reset.mjs                  Menghapus file database lokal
 ├─ src/
 │  ├─ app/
@@ -89,6 +92,8 @@ Tidak ada ORM dan tidak ada layanan eksternal. Query SQL ditulis langsung di `sr
 │     ├─ news-form.ts            Tipe dan kategori untuk form berita
 │     ├─ news.ts                 Query dan CRUD berita
 │     ├─ products.ts             Query katalog
+│     ├─ seed-data.json          Data awal 13 berita dan 10 produk
+│     ├─ seed.ts                 Seed otomatis untuk database Turso
 │     └─ slug.ts                 Pembuat slug unik
 ├─ public/img/                   Gambar hero, artikel, dan produk
 ├─ Dockerfile
@@ -124,16 +129,52 @@ npm run db:seed
 
 Salin `.env.example` menjadi `.env.local` bila ingin mengganti nilai bawaan.
 
-| Variabel               | Bawaan             | Keterangan                                      |
-| ---------------------- | ------------------ | ----------------------------------------------- |
-| `ADMIN_PASSWORD`       | `nexa-admin`       | Kata sandi halaman masuk admin                  |
-| `ADMIN_SESSION_SECRET` | nilai dev di kode  | Kunci tanda tangan cookie sesi                  |
-| `DATABASE_PATH`        | `./data/nexa.db`   | Lokasi file SQLite                              |
-| `COOKIE_SECURE`        | `false`            | Set `true` jika situs diakses lewat HTTPS       |
+| Variabel               | Bawaan             | Keterangan                                                    |
+| ---------------------- | ------------------ | ------------------------------------------------------------- |
+| `ADMIN_PASSWORD`       | `nexa-admin` lokal | Kata sandi admin. Wajib diisi saat deploy Vercel              |
+| `ADMIN_SESSION_SECRET` | turunan password   | Kunci tanda tangan cookie sesi                                |
+| `DATABASE_PATH`        | `./data/nexa.db`   | Lokasi file SQLite lokal                                      |
+| `TURSO_DATABASE_URL`   | kosong             | URL database Turso. Diisi otomatis oleh integrasi Marketplace  |
+| `TURSO_AUTH_TOKEN`     | kosong             | Token Turso. Diisi otomatis oleh integrasi Marketplace         |
+| `COOKIE_SECURE`        | `false`            | Set `true` jika situs lokal diakses lewat HTTPS               |
 
 Next.js membaca `.env.local` otomatis. Skrip seed tidak membaca `.env.local`; bila `DATABASE_PATH`
 diganti, jalankan skrip dengan variabel yang sama di shell, misalnya
 `node --env-file=.env.local scripts/seed.mjs`.
+
+Bila `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` diisi, aplikasi memakai Turso dan mengabaikan
+`DATABASE_PATH`. Tanpa keduanya, aplikasi memakai file SQLite lokal.
+
+## Deploy ke Vercel
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhiratazx%2FNEXA-IoT&project-name=nexa-iot&repository-name=nexa-iot&env=ADMIN_PASSWORD&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22database%22%2C%22integrationSlug%22%3A%22tursocloud%22%7D%5D)
+
+Tombol di atas melakukan tiga hal dalam satu alur:
+
+1. Menyalin repositori ke akun GitHub, GitLab, atau Bitbucket.
+2. Membuat project Vercel dan database Turso Cloud lewat Vercel Marketplace.
+3. Menyuntikkan `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` ke project.
+
+Saat diminta, isi `ADMIN_PASSWORD` dengan kata sandi pilihan. Vercel juga bisa meminta konfirmasi
+integrasi Turso Cloud sebelum project dibuat.
+
+Setelah deploy selesai:
+
+- Buka `https://<nama-project>.vercel.app`.
+- Masuk admin lewat `https://<nama-project>.vercel.app/admin/masuk`.
+- Skema database dibuat otomatis saat permintaan pertama. Jika tabel masih kosong, 13 berita dan
+  10 produk awal diisi otomatis. Proses ini idempoten dan tidak menimpa data yang sudah ada.
+- `ADMIN_SESSION_SECRET` opsional. Bila kosong, kunci sesi diturunkan dari `ADMIN_PASSWORD`.
+
+Catatan penting untuk Vercel:
+
+- Jangan mengandalkan filesystem Vercel untuk data. Tanpa integrasi Turso, data akan hilang antar
+  deployment karena fungsi berjalan di lingkungan tanpa penyimpanan permanen.
+- `npm run db:seed` hanya untuk database lokal. Seed Turso berjalan otomatis dari aplikasi.
+- Bila database Turso dihapus atau dicabut dari project, hubungkan ulang lewat dashboard Vercel
+  atau deploy ulang dengan tombol di atas.
+- Build Vercel tidak memakai output `standalone`; konfigurasi itu hanya aktif untuk Docker dan
+  `npm start` lokal.
 
 ## Akses admin
 
@@ -180,7 +221,13 @@ Semua halaman admin selain `/admin/masuk` dilindungi di
 
 ## Database
 
-Empat tabel didefinisikan di `db/schema.sql`:
+Ada dua mode koneksi yang dipilih otomatis dari environment:
+
+- **Lokal dan Docker:** file SQLite di `data/nexa.db` lewat modul bawaan Node.js `node:sqlite`.
+- **Vercel:** Turso Cloud (libSQL) lewat `@libsql/client` dan kredensial dari integrasi Marketplace.
+
+Keduanya memakai `db/schema.sql` dan query SQL yang sama. Empat tabel didefinisikan di
+`db/schema.sql`:
 
 - `news`: judul, slug unik, kategori, ringkasan, isi, gambar, penulis, status (`published` atau
   `draft`), unggulan, jumlah baca, dan waktu dibuat, diubah, serta diterbitkan.
@@ -196,6 +243,10 @@ Slug dibuat dari judul dan diberi akhiran angka bila sudah dipakai.
 Data berita dikelola lewat admin. Data produk berasal dari seed dan tidak punya antarmuka CRUD pada
 versi ini.
 
+Di Vercel, `src/lib/seed.ts` membuat skema lalu mengisi data awal hanya jika tabel `news` atau
+`products` masih kosong. Setiap insert memakai `ON CONFLICT(slug) DO NOTHING`, sehingga aman bila
+beberapa permintaan pertama berjalan bersamaan.
+
 ## Docker
 
 Prasyarat: Docker Desktop atau Docker Engine dengan Compose.
@@ -206,7 +257,8 @@ docker compose up --build
 
 Buka `http://localhost:3000`. Saat kontainer pertama kali berjalan, `scripts/seed.mjs` membuat
 database di volume `nexa-data` dan mengisi data contoh jika masih kosong. Data tetap ada setelah
-kontainer dihentikan atau dibangun ulang.
+kontainer dihentikan atau dibangun ulang. Kontainer memakai SQLite lokal; isi variabel Turso hanya
+bila memang ingin menghubungkan kontainer ke database Turso.
 
 Nilai bawaan bisa diganti lewat file `.env` di folder proyek sebelum menjalankan Compose:
 
@@ -245,7 +297,10 @@ output `standalone`. Build membutuhkan koneksi internet untuk mengunduh dependen
 ## Catatan demo
 
 - Ini bukan toko dengan pembayaran. Tidak ada keranjang, checkout, atau pengiriman.
-- Harga, stok, alamat, email, dan nomor kontak adalah data contoh.
+- Harga, stok, dan jam layanan adalah data contoh.
+- Kontak resmi demo: `nexa@hiratazx.dev`, Denpasar, Bali.
+- Semua tanggal dan waktu ditampilkan dalam WITA (`Asia/Makassar`, UTC+8), termasuk input tanggal
+  terbit di panel admin.
 - Formulir kontak dan langganan hanya menyimpan data ke database. Tidak ada email notifikasi.
 - Autentikasi admin memakai satu kata sandi, bukan akun multi-pengguna. Panel ini untuk demonstrasi,
   bukan untuk produksi tanpa penguatan tambahan seperti rate limit dan pengelolaan rahasia.
