@@ -1,0 +1,23 @@
+services:
+  web:
+    build: .
+    container_name: nexa-iot
+    ports:
+      - "3000:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-nexa-admin}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-ganti-string-acak-ini-sebelum-dipakai}
+      DATABASE_PATH: /app/data/nexa.db
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - nexa-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  nexa-data:
