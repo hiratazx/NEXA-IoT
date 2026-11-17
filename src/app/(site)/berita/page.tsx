@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NewsCard } from "@/components/news-card";
 import { NodeTrace, SearchIcon } from "@/components/icons";
-import { countNews, getNewsCategories, listNews } from "@/lib/news";
+import { NEWS_CATEGORIES, getNewsCatalog } from "@/lib/news";
 
 export const dynamic = "force-dynamic";
 
@@ -17,18 +17,16 @@ type SearchParams = Promise<{ q?: string; kategori?: string }>;
 export default async function NewsIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const { q, kategori } = await searchParams;
   const query = (q || "").trim();
-  const categories = await getNewsCategories();
-  const selected = kategori && categories.some((item) => item.category === kategori)
-    ? kategori
-    : undefined;
+  const selected =
+    kategori && NEWS_CATEGORIES.includes(kategori as (typeof NEWS_CATEGORIES)[number])
+      ? kategori
+      : undefined;
   const invalidCategory = Boolean(kategori && !selected);
-
-  const [news, total] = await Promise.all([
-    selected || query
-      ? listNews({ query: query || undefined, category: selected, limit: 60 })
-      : listNews({ limit: 60 }),
-    countNews({ category: selected, query: query || undefined }),
-  ]);
+  const { news, total, categories } = await getNewsCatalog({
+    category: selected,
+    query: query || undefined,
+    limit: 60,
+  });
 
   const filterHref = (category?: string) => {
     const params = new URLSearchParams();

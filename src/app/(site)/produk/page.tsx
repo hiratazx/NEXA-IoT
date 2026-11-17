@@ -2,12 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ProductCard } from "@/components/product-card";
 import { NodeTrace } from "@/components/icons";
-import {
-  PRODUCT_CATEGORIES,
-  getProductCategories,
-  getProductCount,
-  listProducts,
-} from "@/lib/products";
+import { PRODUCT_CATEGORIES, getProductCatalog } from "@/lib/products";
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +20,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
     ? kategori
     : undefined;
   const invalidCategory = Boolean(kategori && !selected);
-  const [products, categories, total] = await Promise.all([
-    selected ? listProducts(selected) : listProducts(),
-    getProductCategories(),
-    getProductCount(),
-  ]);
+  const { products, categories, total } = await getProductCatalog({ category: selected });
 
   return (
     <>

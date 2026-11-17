@@ -7,11 +7,7 @@ import { ProductCard, StockLabel } from "@/components/product-card";
 import { SectionHeading } from "@/components/section-heading";
 import { formatRupiah } from "@/lib/format";
 import { listNews } from "@/lib/news";
-import {
-  featuredProducts,
-  getProductCategories,
-  getProductCount,
-} from "@/lib/products";
+import { getProductCatalog } from "@/lib/products";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +36,9 @@ const useCases = [
 ];
 
 export default async function HomePage() {
-  const [products, latest, categories, totalProducts] = await Promise.all([
-    featuredProducts(4),
+  const [{ products, categories, total: totalProducts }, latest] = await Promise.all([
+    getProductCatalog({ featuredOnly: true, limit: 4 }),
     listNews({ limit: 3 }),
-    getProductCategories(),
-    getProductCount(),
   ]);
   const heroProduct = products[0];
 

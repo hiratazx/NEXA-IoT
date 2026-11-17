@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { dbAll, dbGet, dbRun, type DbParam } from "@/lib/db";
 import { NEWS_CATEGORIES } from "@/lib/news-form";
 import { slugify, uniqueNewsSlug } from "@/lib/slug";
@@ -125,6 +126,65 @@ export async function listNews(options: ListOptions = {}): Promise<News[]> {
   return rows.map(mapNews);
 }
 
+/**
+ * Daftar berita, total hasil filter, dan kategori dalam satu round trip.
+ * Halaman indeks publik memakai ini agar tidak menunggu tiga kueri berurutan.
+ */
+export async function getNewsCatalog(options: ListOptions = {}) {
+  const where = whereClause(options);
+  const limit = options.limit ?? 50;
+  const offset = options.offset ?? 0;
+  const order =
+    options.order === "featured"
+      ? "featured DESC, COALESCE(published_at, created_at) DESC"
+      : "COALESCE(published_at, created_at) DESC";
+  const aggregateOrder =
+    options.order === "featured"
+      ? "f.featured DESC, COALESCE(f.published_at, f.created_at) DESC"
+      : "COALESCE(f.published_at, f.created_at) DESC";
+
+  const row = await dbGet<{
+    news: NewsRow[] | null;
+    categories: { category: string; total: number | string }[] | null;
+    total: number | string;
+  }>(
+    `WITH matched AS (
+       SELECT * FROM news ${where.sql}
+     ),
+     filtered AS (
+       SELECT * FROM matched
+        ORDER BY ${order}
+        LIMIT $${where.params.length + 1} OFFSET $${where.params.length + 2}
+     )
+     SELECT
+       COALESCE(
+         (SELECT json_agg(f ORDER BY ${aggregateOrder}) FROM filtered f),
+         '[]'::json
+       ) AS news,
+       (SELECT COUNT(*) FROM matched) AS total,
+       COALESCE(
+         (SELECT json_agg(c ORDER BY c.total DESC, c.category ASC)
+          FROM (
+            SELECT category, COUNT(*) AS total
+              FROM news
+             WHERE status = 'published'
+             GROUP BY category
+          ) c),
+         '[]'::json
+       ) AS categories`,
+    [...where.params, limit, offset],
+  );
+
+  return {
+    news: (row?.news ?? []).map(mapNews),
+    categories: (row?.categories ?? []).map((item) => ({
+      category: item.category,
+      total: Number(item.total),
+    })),
+    total: Number(row?.total ?? 0),
+  };
+}
+
 export async function countNews(options: ListOptions = {}) {
   const { sql, params } = whereClause(options);
   const row = await dbGet<{ total: number | string }>(
@@ -134,13 +194,13 @@ export async function countNews(options: ListOptions = {}) {
   return Number(row?.total ?? 0);
 }
 
-export async function getNewsBySlug(slug: string): Promise<News | null> {
+export const getNewsBySlug = cache(async (slug: string): Promise<News | null> => {
   const row = await dbGet<NewsRow>(
     "SELECT * FROM news WHERE slug = $1 AND status = 'published'",
     [slug],
   );
   return row ? mapNews(row) : null;
-}
+});
 
 export async function getNewsById(id: number): Promise<News | null> {
   const row = await dbGet<NewsRow>("SELECT * FROM news WHERE id = $1", [id]);

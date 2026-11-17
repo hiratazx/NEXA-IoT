@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { dbAll, dbGet, dbRun, type DbParam } from "@/lib/db";
 import { PRODUCT_CATEGORIES, type ProductStock } from "@/lib/product-form";
 import { slugify, uniqueProductSlug } from "@/lib/slug";
@@ -114,6 +115,71 @@ export async function listProducts(
   return rows.map(mapProduct);
 }
 
+/**
+ * Satu round trip untuk daftar produk, kategori, dan total katalog.
+ * Pool Aiven dibatasi kecil, jadi kueri halaman publik digabung.
+ */
+export async function getProductCatalog(
+  options: ProductFilters & { featuredOnly?: boolean; limit?: number } = {},
+) {
+  const clauses: string[] = [];
+  const params: DbParam[] = [];
+  const param = (value: DbParam) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+
+  if (options.category) clauses.push(`category = ${param(options.category)}`);
+  if (options.query) {
+    const needle = `%${options.query}%`;
+    clauses.push(
+      `(name ILIKE ${param(needle)} OR summary ILIKE ${param(needle)} OR description ILIKE ${param(needle)})`,
+    );
+  }
+  if (options.featuredOnly) clauses.push("featured = TRUE");
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const limit = options.limit ? `LIMIT ${param(options.limit)}` : "";
+
+  const row = await dbGet<{
+    products: ProductRow[] | null;
+    categories: { category: string; total: number | string }[] | null;
+    total: number | string;
+  }>(
+    `WITH filtered AS (
+       SELECT * FROM products
+       ${where}
+       ORDER BY sort_order ASC, name ASC
+       ${limit}
+     )
+     SELECT
+       COALESCE(
+         (SELECT json_agg(f ORDER BY f.sort_order ASC, f.name ASC) FROM filtered f),
+         '[]'::json
+       ) AS products,
+       (SELECT COUNT(*) FROM products) AS total,
+       COALESCE(
+         (SELECT json_agg(c ORDER BY c.category ASC)
+          FROM (
+            SELECT category, COUNT(*) AS total
+              FROM products
+             GROUP BY category
+          ) c),
+         '[]'::json
+       ) AS categories`,
+    params,
+  );
+
+  return {
+    products: (row?.products ?? []).map(mapProduct),
+    categories: (row?.categories ?? []).map((item) => ({
+      category: item.category,
+      total: Number(item.total),
+    })),
+    total: Number(row?.total ?? 0),
+  };
+}
+
 export async function countProducts(filters: ProductFilters = {}) {
   const { sql, params } = productWhere(filters);
   const row = await dbGet<{ total: number | string }>(
@@ -131,12 +197,12 @@ export async function featuredProducts(limit = 4): Promise<Product[]> {
   return rows.map(mapProduct);
 }
 
-export async function getProductBySlug(slug: string): Promise<Product | null> {
+export const getProductBySlug = cache(async (slug: string): Promise<Product | null> => {
   const row = await dbGet<ProductRow>("SELECT * FROM products WHERE slug = $1", [
     slug,
   ]);
   return row ? mapProduct(row) : null;
-}
+});
 
 export async function getProductById(id: number): Promise<Product | null> {
   const row = await dbGet<ProductRow>("SELECT * FROM products WHERE id = $1", [id]);
