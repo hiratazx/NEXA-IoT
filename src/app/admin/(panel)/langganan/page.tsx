@@ -21,8 +21,8 @@ export default function AdminSubscribersPage() {
           <p className="text-xs font-semibold text-copper">Interaksi</p>
           <h1 className="mt-2 text-3xl font-bold tracking-[-0.04em] sm:text-4xl">Daftar langganan</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            Alamat email yang didaftarkan lewat kotak "Surat bengkel" di beranda. Versi demo tidak
-            mengirim email otomatis.
+            Alamat email yang didaftarkan lewat kotak &ldquo;Surat bengkel&rdquo; di beranda. Versi
+            demo tidak mengirim email otomatis.
           </p>
         </div>
         <div className="shrink-0 border border-line bg-cream px-4 py-3">

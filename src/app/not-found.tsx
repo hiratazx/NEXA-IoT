@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Halaman tidak ditemukan",
@@ -19,12 +20,12 @@ export default function NotFound() {
           katalog dan catatan bengkel.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <a className="btn btn-primary" href="/">
+          <Link className="btn btn-primary" href="/">
             Kembali ke beranda
-          </a>
-          <a className="btn btn-secondary" href="/produk">
+          </Link>
+          <Link className="btn btn-secondary" href="/produk">
             Buka katalog
-          </a>
+          </Link>
         </div>
       </div>
     </main>

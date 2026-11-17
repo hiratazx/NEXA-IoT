@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { createNewsAction, updateNewsAction } from "@/app/admin/actions";
 import { AlertIcon, ArrowRightIcon } from "@/components/icons";
 import { NEWS_CATEGORIES, type NewsFormState, type NewsFormValues } from "@/lib/news-form";
@@ -36,13 +36,6 @@ export function NewsForm({ mode, id, initial, publicHref }: Props) {
   const [state, action, pending] = useActionState<NewsFormState, FormData>(boundAction, null);
   const [values, setValues] = useState<NewsFormValues>(initial);
   const [slugLocked, setSlugLocked] = useState(Boolean(initial.slug));
-
-  useEffect(() => {
-    if (state?.values) {
-      setValues(state.values);
-      setSlugLocked(Boolean(state.values.slug));
-    }
-  }, [state]);
 
   const update = <Key extends keyof NewsFormValues>(key: Key, value: NewsFormValues[Key]) => {
     setValues((current) => ({ ...current, [key]: value }));
