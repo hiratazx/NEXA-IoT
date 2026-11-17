@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { CheckIcon, AlertIcon } from "@/components/icons";
 import { sendContactMessage, type ContactState } from "@/app/actions";
 
 const topics = ["Pertanyaan produk", "Bantuan proyek", "Kerja sama", "Lainnya"];
 
-export function ContactForm() {
+function ContactFormFields({ onReset }: { onReset: () => void }) {
   const [state, action, pending] = useActionState<ContactState, FormData>(
     sendContactMessage,
     null,
@@ -23,6 +23,9 @@ export function ContactForm() {
           Pesan tersimpan di database dan bisa dilihat di halaman admin. Pada demo ini tidak ada
           email notifikasi yang dikirim.
         </p>
+        <button type="button" className="btn btn-secondary mt-5" onClick={onReset}>
+          Tulis pesan lain
+        </button>
       </div>
     );
   }
@@ -146,5 +149,16 @@ export function ContactForm() {
         Pesan masuk ke database demo dan bisa dibaca admin. Jangan kirim data pribadi yang sensitif.
       </p>
     </form>
+  );
+}
+
+export function ContactForm() {
+  const [instance, setInstance] = useState(0);
+
+  return (
+    <ContactFormFields
+      key={instance}
+      onReset={() => setInstance((current) => current + 1)}
+    />
   );
 }
