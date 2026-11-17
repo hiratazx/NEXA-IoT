@@ -1,16 +1,15 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { bootstrapSuperuser } from "@/lib/admins";
 import { seedIfEmpty } from "@/lib/seed";
 
-export type DbParam = string | number | null | bigint | Uint8Array;
+export type DbParam = string | number | boolean | null;
 
-type RunResult = {
+export type RunResult = {
   changes: number;
-  lastInsertRowid: number;
 };
 
-interface Driver {
+export interface Driver {
   all<T>(sql: string, params?: DbParam[]): Promise<T[]>;
   get<T>(sql: string, params?: DbParam[]): Promise<T | undefined>;
   run(sql: string, params?: DbParam[]): Promise<RunResult>;
@@ -29,40 +28,49 @@ function projectRoot() {
   return isStandalone ? path.resolve(cwd, "..", "..") : cwd;
 }
 
-function schemaSql() {
-  return readFileSync(path.join(projectRoot(), "db", "schema.sql"), "utf8");
+function schemaStatements() {
+  return readFileSync(path.join(projectRoot(), "db", "schema.sql"), "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/--.*$/, ""))
+    .join("\n")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
 }
 
-async function createLocalDriver(): Promise<Driver> {
-  const { DatabaseSync } = await import("node:sqlite");
-  const dbPath =
-    process.env.DATABASE_PATH || path.join(projectRoot(), "data", "nexa.db");
-  mkdirSync(path.dirname(dbPath), { recursive: true });
+/**
+ * Nama env standar diutamakan. Integrasi database di Vercel bisa menambahkan
+ * prefix, misalnya NEXA_DATABASE_URL, jadi nama berakhiran sama ikut dicari
+ * (prefix terpendek dulu). POSTGRES_URL dipakai sebagai cadangan.
+ */
+function findEnv(name: string) {
+  const direct = process.env[name]?.trim();
+  if (direct) return direct;
 
-  const database = new DatabaseSync(dbPath);
-  database.exec("PRAGMA journal_mode = WAL");
-  database.exec("PRAGMA foreign_keys = ON");
-  database.exec("PRAGMA busy_timeout = 5000");
-  database.exec(schemaSql());
+  const suffix = `_${name}`;
+  const matches = Object.keys(process.env)
+    .filter((key) => key.endsWith(suffix) && process.env[key]?.trim())
+    .sort((a, b) => a.length - b.length);
 
-  const localDriver: Driver = {
-    async all<T>(sql: string, params: DbParam[] = []) {
-      return database.prepare(sql).all(...params) as T[];
-    },
-    async get<T>(sql: string, params: DbParam[] = []) {
-      return database.prepare(sql).get(...params) as T | undefined;
-    },
-    async run(sql: string, params: DbParam[] = []) {
-      const result = database.prepare(sql).run(...params);
-      return {
-        changes: Number(result.changes),
-        lastInsertRowid: Number(result.lastInsertRowid),
-      };
-    },
-  };
+  return matches.length > 0 ? process.env[matches[0]]!.trim() : "";
+}
 
-  await ensureFirstSuperuser(localDriver);
-  return localDriver;
+export function databaseUrl() {
+  return findEnv("DATABASE_URL") || findEnv("POSTGRES_URL");
+}
+
+// Driver pg mengembalikan timestamptz sebagai Date. Aplikasi memakai string ISO,
+// jadi nilainya disamakan di satu tempat agar pemetaan di tiap modul tetap sederhana.
+function normalizeRow<T>(row: Record<string, unknown>): T {
+  for (const key of Object.keys(row)) {
+    const value = row[key];
+    if (value instanceof Date) {
+      row[key] = value.toISOString();
+    } else if (typeof value === "bigint") {
+      row[key] = Number(value);
+    }
+  }
+  return row as T;
 }
 
 async function ensureFirstSuperuser(driver: Driver) {
@@ -78,81 +86,77 @@ async function ensureFirstSuperuser(driver: Driver) {
 }
 
 /**
- * Integrasi Turso di Vercel bisa menyisipkan prefix pada nama env, misalnya
- * NEXA_TURSO_DATABASE_URL. Nama tanpa prefix tetap diutamakan, lalu dicari
- * variabel lain yang berakhiran sama (VARIAN_PREFIX_TERPANJANG dulu).
+ * Samakan perilaku sslmode dengan libpq/Aiven. Tanpa ini pg 8 memakai verifikasi
+ * ketat untuk sslmode=require, yang gagal pada sertifikat Aiven tanpa CA.
+ * Host lokal tidak dipaksa memakai TLS.
  */
-function findEnv(name: string) {
-  const direct = process.env[name]?.trim();
-  if (direct) return direct;
+function postgresUrl(raw: string) {
+  try {
+    const parsed = new URL(raw);
+    const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    if (local && !parsed.searchParams.has("sslmode")) return raw;
 
-  const suffix = `_${name}`;
-  const matches = Object.keys(process.env)
-    .filter((key) => key.endsWith(suffix) && process.env[key]?.trim())
-    .sort((a, b) => a.length - b.length);
-
-  return matches.length > 0 ? process.env[matches[0]]!.trim() : "";
+    if (!parsed.searchParams.has("sslmode")) {
+      parsed.searchParams.set("sslmode", "require");
+    }
+    parsed.searchParams.set("uselibpqcompat", "true");
+    return parsed.toString();
+  } catch {
+    return raw;
+  }
 }
 
-function tursoDatabaseUrl() {
-  return findEnv("TURSO_DATABASE_URL");
-}
-
-async function createRemoteDriver(): Promise<Driver> {
-  const url = tursoDatabaseUrl();
-  const authToken = findEnv("TURSO_AUTH_TOKEN");
-
+async function createPostgresDriver(): Promise<Driver> {
+  const url = databaseUrl();
   if (!url) {
     throw new Error(
-      "TURSO_DATABASE_URL tidak diatur. Hubungkan database Turso lewat Vercel Marketplace.",
+      "DATABASE_URL tidak diatur. Salin connection string Postgres ke .env.local, " +
+        "atau hubungkan database lewat Vercel Marketplace.",
     );
   }
-  if (!authToken) {
-    throw new Error("TURSO_AUTH_TOKEN wajib diisi saat memakai database Turso.");
-  }
 
-  const { createClient } = await import("@libsql/client/web");
-  const client = createClient({ url, authToken, intMode: "number" });
+  const { Pool } = await import("pg");
+  const pool = new Pool({
+    connectionString: postgresUrl(url),
+    application_name: "nexa-iot",
+    max: 3,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: true,
+  });
+  pool.on("error", (error: Error) => {
+    console.error("[nexa] Koneksi Postgres bermasalah:", error.message);
+  });
 
-  await client.executeMultiple(schemaSql());
-  await seedIfEmpty(client);
-
-  const remoteDriver: Driver = {
-    async all<T>(sql: string, params: DbParam[] = []) {
-      const result = await client.execute({ sql, args: params });
-      return result.rows as unknown as T[];
+  const driver: Driver = {
+    async all<T>(statement: string, params: DbParam[] = []) {
+      const result = await pool.query(statement, params);
+      return result.rows.map((row) => normalizeRow<T>(row));
     },
-    async get<T>(sql: string, params: DbParam[] = []) {
-      const result = await client.execute({ sql, args: params });
-      return result.rows[0] as unknown as T | undefined;
+    async get<T>(statement: string, params: DbParam[] = []) {
+      const result = await pool.query(statement, params);
+      const row = result.rows[0];
+      return row ? normalizeRow<T>(row) : undefined;
     },
-    async run(sql: string, params: DbParam[] = []) {
-      const result = await client.execute({ sql, args: params });
-      return {
-        changes: result.rowsAffected,
-        lastInsertRowid: Number(result.lastInsertRowid ?? 0),
-      };
+    async run(statement: string, params: DbParam[] = []) {
+      const result = await pool.query(statement, params);
+      return { changes: Number(result.rowCount ?? 0) };
     },
   };
 
-  await ensureFirstSuperuser(remoteDriver);
-  return remoteDriver;
-}
-
-function createDriver() {
-  if (tursoDatabaseUrl()) return createRemoteDriver();
-  if (process.env.VERCEL) {
-    throw new Error(
-      "TURSO_DATABASE_URL tidak tersedia. Hubungkan database Turso lewat Vercel Marketplace.",
-    );
+  for (const statement of schemaStatements()) {
+    await driver.run(statement);
   }
-  return createLocalDriver();
+  await seedIfEmpty(driver);
+  await ensureFirstSuperuser(driver);
+
+  return driver;
 }
 
 async function getDriver() {
   if (globalForDb.bootstrapDriver) return globalForDb.bootstrapDriver;
   if (!globalForDb.nexaDb) {
-    globalForDb.nexaDb = createDriver().catch((error: unknown) => {
+    globalForDb.nexaDb = createPostgresDriver().catch((error: unknown) => {
       globalForDb.nexaDb = undefined;
       throw error;
     });

@@ -35,6 +35,7 @@ export type AdminAuthResult =
 
 const DECOY_EMAIL = "superuser@nexa.local";
 const BOOTSTRAP_MARKER = "__bootstrap_superuser";
+const NOT_MARKER = "email NOT LIKE '\\_\\_%'";
 
 export function bootstrapEmail() {
   return process.env.ADMIN_EMAIL?.trim() || DECOY_EMAIL;
@@ -59,7 +60,7 @@ function mapAdmin(row: AdminRow): Admin {
 
 export async function getAdminById(id: number): Promise<Admin | null> {
   const row = await dbGet<AdminRow>(
-    "SELECT id, email, name, role, created_at, last_login_at FROM admins WHERE id = ?",
+    "SELECT id, email, name, role, created_at, last_login_at FROM admins WHERE id = $1",
     [id],
   );
   return row ? mapAdmin(row) : null;
@@ -67,7 +68,7 @@ export async function getAdminById(id: number): Promise<Admin | null> {
 
 export async function getAdminSessionRecord(id: number) {
   const row = await dbGet<{ session_version: number; role: AdminRole }>(
-    "SELECT session_version, role FROM admins WHERE id = ?",
+    "SELECT session_version, role FROM admins WHERE id = $1",
     [id],
   );
   return row ? { sessionVersion: Number(row.session_version), role: row.role } : null;
@@ -76,7 +77,7 @@ export async function getAdminSessionRecord(id: number) {
 export async function listAdmins(): Promise<Admin[]> {
   const rows = await dbAll<AdminRow>(
     `SELECT id, email, name, role, created_at, last_login_at FROM admins
-      WHERE email NOT LIKE '\\_\\_%' ESCAPE '\\'
+      WHERE ${NOT_MARKER}
       ORDER BY created_at ASC, id ASC`,
   );
   return rows.map(mapAdmin);
@@ -84,16 +85,19 @@ export async function listAdmins(): Promise<Admin[]> {
 
 // Penanda bootstrap tidak dihitung sebagai akun admin sungguhan.
 export async function countSuperusers(excludeId?: number) {
-  const row = await dbGet<{ total: number }>(
+  const row = await dbGet<{ total: number | string }>(
     `SELECT COUNT(*) AS total FROM admins
-      WHERE role = 'superuser' AND id != ? AND email NOT LIKE '\\_\\_%' ESCAPE '\\'`,
+      WHERE role = 'superuser' AND id != $1 AND ${NOT_MARKER}`,
     [excludeId ?? -1],
   );
   return Number(row?.total ?? 0);
 }
 
 export async function findAdminByEmail(email: string) {
-  return dbGet<{ id: number }>("SELECT id FROM admins WHERE email = ?", [normalizeEmail(email)]);
+  return dbGet<{ id: number }>(
+    "SELECT id FROM admins WHERE lower(email) = lower($1)",
+    [normalizeEmail(email)],
+  );
 }
 
 export async function createAdmin(input: {
@@ -103,18 +107,20 @@ export async function createAdmin(input: {
   password: string;
 }) {
   const passwordHash = await hashPassword(input.password);
-  const result = await dbRun(
-    "INSERT INTO admins (email, name, role, password_hash) VALUES (?, ?, ?, ?)",
+  const row = await dbGet<{ id: number }>(
+    `INSERT INTO admins (email, name, role, password_hash)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id`,
     [normalizeEmail(input.email), input.name.trim(), input.role, passwordHash],
   );
-  return Number(result.lastInsertRowid);
+  return Number(row?.id ?? 0);
 }
 
 export async function updateAdmin(
   id: number,
   input: { email: string; name: string; role: AdminRole },
 ) {
-  await dbRun("UPDATE admins SET email = ?, name = ?, role = ? WHERE id = ?", [
+  await dbRun("UPDATE admins SET email = $1, name = $2, role = $3 WHERE id = $4", [
     normalizeEmail(input.email),
     input.name.trim(),
     input.role,
@@ -126,18 +132,28 @@ export async function setAdminPassword(id: number, password: string) {
   const passwordHash = await hashPassword(password);
   // session_version naik agar sesi lama admin ini langsung gugur.
   await dbRun(
-    "UPDATE admins SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
+    "UPDATE admins SET password_hash = $1, session_version = session_version + 1 WHERE id = $2",
     [passwordHash, id],
   );
 }
 
 export async function deleteAdmin(id: number) {
-  const result = await dbRun("DELETE FROM admins WHERE id = ?", [id]);
+  const result = await dbRun("DELETE FROM admins WHERE id = $1", [id]);
   return result.changes > 0;
 }
 
 export async function bootstrapSuperuser() {
   return bootstrapSuperuserWith(bootstrapEmail(), bootstrapPassword());
+}
+
+async function markBootstrapDone() {
+  // Penanda ditulis setelah akun dibuat, agar kegagalan di tengah jalan bisa diulang.
+  await dbRun(
+    `INSERT INTO admins (email, name, role, password_hash)
+     VALUES ($1, 'penanda', 'superuser', '!')
+     ON CONFLICT DO NOTHING`,
+    [BOOTSTRAP_MARKER],
+  );
 }
 
 /**
@@ -146,11 +162,17 @@ export async function bootstrapSuperuser() {
  */
 export async function bootstrapSuperuserWith(emailRaw: string, password: string) {
   const email = normalizeEmail(emailRaw);
-  const existing = await dbGet<{ id: number }>("SELECT id FROM admins LIMIT 1");
-  if (existing) return { created: false, reason: "sudah-ada" as const };
+  const existing = await dbGet<{ id: number }>(
+    `SELECT id FROM admins WHERE ${NOT_MARKER} LIMIT 1`,
+  );
+
+  if (existing) {
+    await markBootstrapDone();
+    return { created: false, reason: "sudah-ada" as const };
+  }
 
   const marked = await dbGet<{ id: number }>(
-    "SELECT id FROM admins WHERE email = ? COLLATE NOCASE",
+    "SELECT id FROM admins WHERE email = $1",
     [BOOTSTRAP_MARKER],
   );
   if (marked) return { created: false, reason: "sudah-pernah" as const };
@@ -162,12 +184,8 @@ export async function bootstrapSuperuserWith(emailRaw: string, password: string)
     return { created: false, reason: "kata-sandi-pendek" as const };
   }
 
-  // Penanda memakai email tanpa "@" agar tidak bisa dipakai login atau lolos validasi.
-  await dbRun("INSERT INTO admins (email, name, role, password_hash) VALUES (?, ?, 'superuser', '!')", [
-    BOOTSTRAP_MARKER,
-    "penanda",
-  ]);
   await createAdmin({ email, name: "Superuser", role: "superuser", password });
+  await markBootstrapDone();
   return { created: true, email };
 }
 
@@ -178,7 +196,7 @@ export async function authenticateAdmin(
   const email = normalizeEmail(emailRaw);
   const row = await dbGet<AdminSecretRow>(
     `SELECT id, email, name, role, created_at, last_login_at, password_hash, session_version
-       FROM admins WHERE email = ? COLLATE NOCASE`,
+       FROM admins WHERE lower(email) = lower($1)`,
     [email],
   );
 
@@ -192,7 +210,7 @@ export async function authenticateAdmin(
   }
 
   const now = new Date().toISOString();
-  await dbRun("UPDATE admins SET last_login_at = ? WHERE id = ?", [now, row.id]);
+  await dbRun("UPDATE admins SET last_login_at = $1 WHERE id = $2", [now, row.id]);
 
   return {
     status: "ok",
@@ -203,10 +221,9 @@ export async function authenticateAdmin(
 
 export async function verifyAdminPassword(id: number, password: string) {
   const row = await dbGet<{ password_hash: string }>(
-    "SELECT password_hash FROM admins WHERE id = ?",
+    "SELECT password_hash FROM admins WHERE id = $1",
     [id],
   );
   if (!row) return false;
   return verifyPassword(password, row.password_hash);
 }
-

@@ -9,26 +9,27 @@ export type ContactInput = {
 
 export async function createMessage(input: ContactInput) {
   await dbRun(
-    "INSERT INTO messages (name, email, topic, message) VALUES (?, ?, ?, ?)",
+    "INSERT INTO messages (name, email, topic, message) VALUES ($1, $2, $3, $4)",
     [input.name, input.email, input.topic, input.message],
   );
 }
 
 export async function subscribe(email: string) {
-  const existing = await dbGet<{ id: number }>(
-    "SELECT id FROM subscribers WHERE lower(email) = lower(?)",
+  // Satu pernyataan, sehingga dua pendaftaran bersamaan tidak saling menduplikasi.
+  const row = await dbGet<{ id: number }>(
+    `INSERT INTO subscribers (email) VALUES ($1)
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
     [email],
   );
-  if (existing) return { created: false };
-  await dbRun("INSERT INTO subscribers (email) VALUES (?)", [email]);
-  return { created: true };
+  return { created: Boolean(row) };
 }
 
 export async function getInboxStats() {
-  const messages = await dbGet<{ total: number }>(
+  const messages = await dbGet<{ total: number | string }>(
     "SELECT COUNT(*) AS total FROM messages",
   );
-  const subscribers = await dbGet<{ total: number }>(
+  const subscribers = await dbGet<{ total: number | string }>(
     "SELECT COUNT(*) AS total FROM subscribers",
   );
   return {
@@ -45,14 +46,14 @@ export async function listMessages(limit = 20) {
     topic: string;
     message: string;
     created_at: string;
-  }>("SELECT id, name, email, topic, message, created_at FROM messages ORDER BY created_at DESC LIMIT ?", [
+  }>("SELECT id, name, email, topic, message, created_at FROM messages ORDER BY created_at DESC LIMIT $1", [
     limit,
   ]);
 }
 
 export async function listSubscribers(limit = 50) {
   return dbAll<{ id: number; email: string; created_at: string }>(
-    "SELECT id, email, created_at FROM subscribers ORDER BY created_at DESC LIMIT ?",
+    "SELECT id, email, created_at FROM subscribers ORDER BY created_at DESC LIMIT $1",
     [limit],
   );
 }

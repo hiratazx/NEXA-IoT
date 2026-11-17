@@ -17,7 +17,7 @@ export async function uniqueNewsSlug(base: string, excludeId?: number) {
 
   while (true) {
     const row = await dbGet<{ id: number }>(
-      "SELECT id FROM news WHERE slug = ? AND id != ?",
+      "SELECT id FROM news WHERE slug = $1 AND id != $2",
       [candidate, excludeId ?? -1],
     );
     if (!row) return candidate;
@@ -33,7 +33,7 @@ export async function uniqueProductSlug(base: string, excludeId?: number) {
 
   while (true) {
     const row = await dbGet<{ id: number }>(
-      "SELECT id FROM products WHERE slug = ? AND id != ?",
+      "SELECT id FROM products WHERE slug = $1 AND id != $2",
       [candidate, excludeId ?? -1],
     );
     if (!row) return candidate;

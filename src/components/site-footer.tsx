@@ -63,7 +63,7 @@ export function SiteFooter() {
       <div className="border-t border-paper/15">
         <div className="container-page flex flex-col gap-2 py-4 text-xs text-paper/55 sm:flex-row sm:items-center sm:justify-between">
           <p>2026 NEXA IoT. Dibuat untuk tugas kuliah.</p>
-          <p>Next.js, SQLite, dan Docker.</p>
+          <p>Next.js, PostgreSQL, dan Docker.</p>
         </div>
       </div>
     </footer>
