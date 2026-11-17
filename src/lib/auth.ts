@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Admin } from "@/lib/admins";
-import { getAdminById, getAdminSessionRecord } from "@/lib/admins";
+import { getAdminSessionById } from "@/lib/admins";
 
 const COOKIE_NAME = "nexa_admin";
 const SESSION_HOURS = 8;
@@ -88,12 +88,10 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   const claims = decodeSession(token);
   if (!claims) return null;
 
-  const record = await getAdminSessionRecord(claims.adminId);
+  const record = await getAdminSessionById(claims.adminId);
   if (!record || record.sessionVersion !== claims.version) return null;
 
-  const admin = await getAdminById(claims.adminId);
-  if (!admin) return null;
-
+  const admin = record.admin;
   return { admin, isSuperuser: admin.role === "superuser" };
 }
 

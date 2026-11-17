@@ -1,22 +1,20 @@
 import { AdminShell } from "@/components/admin/admin-shell";
 import { requireAdmin } from "@/lib/auth";
-import { getInboxStats } from "@/lib/messages";
-import { getNewsStats } from "@/lib/news";
-import { getProductCount } from "@/lib/products";
+import { getPanelCounts } from "@/lib/panel";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPanelLayout({ children }: { children: React.ReactNode }) {
   const session = await requireAdmin();
-  const [news, inbox, products] = await Promise.all([
-    getNewsStats(),
-    getInboxStats(),
-    getProductCount(),
-  ]);
+  const counts = await getPanelCounts();
 
   return (
     <AdminShell
-      counts={{ news: news.total, products, inbox: inbox.messages }}
+      counts={{
+        news: counts.news,
+        products: counts.products,
+        inbox: counts.messages,
+      }}
       viewer={{
         name: session.admin.name,
         email: session.admin.email,

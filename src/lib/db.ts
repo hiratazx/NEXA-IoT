@@ -28,14 +28,8 @@ function projectRoot() {
   return isStandalone ? path.resolve(cwd, "..", "..") : cwd;
 }
 
-function schemaStatements() {
-  return readFileSync(path.join(projectRoot(), "db", "schema.sql"), "utf8")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/--.*$/, ""))
-    .join("\n")
-    .split(";")
-    .map((statement) => statement.trim())
-    .filter(Boolean);
+function schemaSql() {
+  return readFileSync(path.join(projectRoot(), "db", "schema.sql"), "utf8");
 }
 
 /**
@@ -155,9 +149,9 @@ async function createPostgresDriver(): Promise<Driver> {
     },
   };
 
-  for (const statement of schemaStatements()) {
-    await driver.run(statement);
-  }
+  // Skema dikirim sebagai satu perintah agar cold start tidak menunggu satu
+  // round trip per tabel. pg memakai simple query saat tidak ada parameter.
+  await pool.query(schemaSql());
   await seedIfEmpty(driver);
   await ensureFirstSuperuser(driver);
 

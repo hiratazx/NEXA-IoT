@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { dbAll, dbGet, dbRun } from "@/lib/db";
 import {
   isValidEmail,
@@ -73,6 +74,21 @@ export async function getAdminSessionRecord(id: number) {
   );
   return row ? { sessionVersion: Number(row.session_version), role: row.role } : null;
 }
+
+/**
+ * Satu kueri untuk sesi + data admin. Dipakai layout dan halaman yang sama,
+ * jadi hasilnya di-cache per request agar tidak mengulang round trip.
+ */
+export const getAdminSessionById = cache(async (id: number) => {
+  const row = await dbGet<AdminRow & { session_version: number }>(
+    `SELECT id, email, name, role, created_at, last_login_at, session_version
+       FROM admins WHERE id = $1`,
+    [id],
+  );
+  return row
+    ? { admin: mapAdmin(row), sessionVersion: Number(row.session_version) }
+    : null;
+});
 
 export async function listAdmins(): Promise<Admin[]> {
   const rows = await dbAll<AdminRow>(
