@@ -8,6 +8,11 @@ Situs publik berisi katalog produk, halaman detail produk, daftar berita, halama
 formulir kontak, dan formulir langganan. Panel admin hanya bisa dibuka lewat URL langsung, tanpa
 tautan dari situs publik.
 
+## Dokumentasi
+
+Dokumentasi teknis, pemetaan ketentuan soal, bukti pengujian, kerangka laporan, dan bahan presentasi
+ada di [docs/README.md](docs/README.md).
+
 ## Fitur
 
 **Situs publik**
@@ -345,7 +350,7 @@ ORDER BY jumlah_produk DESC, category;
 BEGIN;
 
 INSERT INTO news (title, slug, category, excerpt, content, status)
-VALUES ('Uji query UTS', 'uji-query-uts', 'Umum', 'Bukti insert', 'Isi uji', 'draft')
+VALUES ('Uji query UTS', 'uji-query-uts', 'Panduan', 'Bukti insert dari SQL editor.', 'Isi uji yang cukup panjang untuk membuktikan insert berjalan.', 'draft')
 RETURNING id, title, status;
 
 UPDATE news
@@ -478,8 +483,8 @@ Semua halaman admin selain `/admin/masuk` dilindungi di
 ## Database
 
 Aplikasi memakai PostgreSQL di semua lingkungan. `src/lib/db.ts` membuat satu `pg.Pool` yang di-cache
-per proses (maksimal 3 koneksi), menormalkan nilai `timestamptz` menjadi string ISO, lalu menyiapkan
-database pada koneksi pertama.
+per proses (default 1 koneksi, maksimal 5 lewat `PG_POOL_MAX`), menormalkan nilai `timestamptz`
+menjadi string ISO, lalu menyiapkan database pada koneksi pertama.
 
 Lima tabel didefinisikan di `db/schema.sql`:
 
