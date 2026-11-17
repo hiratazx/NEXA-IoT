@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
+import { randomBytes, scryptSync } from "node:crypto";
 import path from "node:path";
 
 const root = process.cwd();
@@ -71,3 +72,41 @@ if (productCount === 0) {
 }
 
 console.log(`Database siap di ${dbPath}`);
+
+// Superuser pertama dari environment, hanya bila tabel admins masih kosong.
+const adminCount = db.prepare("SELECT COUNT(*) AS total FROM admins").get().total;
+const marker = db
+  .prepare("SELECT id FROM admins WHERE email = ?")
+  .get("__bootstrap_superuser");
+
+if (adminCount === 0 && !marker) {
+  const email = (process.env.ADMIN_EMAIL || "superuser@nexa.local").trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || (process.env.VERCEL ? "" : "nexa-admin");
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+
+  if (!emailValid) {
+    console.log("Superuser tidak dibuat: ADMIN_EMAIL belum diisi dengan benar.");
+  } else if (password.length < 10) {
+    console.log("Superuser tidak dibuat: ADMIN_PASSWORD minimal 10 karakter.");
+  } else {
+    const salt = randomBytes(16);
+    const derived = scryptSync(password.normalize("NFKC"), salt, 64, {
+      N: 16384,
+      r: 8,
+      p: 1,
+      maxmem: 64 * 1024 * 1024,
+    });
+    db.prepare(
+      "INSERT INTO admins (email, name, role, password_hash) VALUES (?, ?, 'superuser', '!')",
+    ).run("__bootstrap_superuser", "penanda");
+    db.prepare(
+      "INSERT INTO admins (email, name, role, password_hash) VALUES (?, ?, 'superuser', ?)",
+    ).run(
+      email,
+      "Superuser",
+      `scrypt$${salt.toString("base64url")}$${derived.toString("base64url")}`,
+    );
+    console.log(`Superuser dibuat: ${email}`);
+  }
+}
+

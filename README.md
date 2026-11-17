@@ -22,7 +22,12 @@ tautan dari situs publik.
 
 **Panel admin**
 
-- Masuk dengan kata sandi, sesi cookie httpOnly bertanda tangan HMAC selama 8 jam.
+- Masuk dengan email dan kata sandi akun admin; sesi cookie httpOnly bertanda tangan HMAC selama
+  8 jam.
+- Dua peran: **admin** mengelola konten, **superuser** juga mengelola akun admin.
+- Ganti kata sandi sendiri lewat menu **Akun saya**.
+- Superuser bisa menambah admin, mengubah email dan peran, mengatur ulang kata sandi, dan menghapus
+  akun dari panel admin.
 - Ringkasan jumlah berita terbit, draf, total bacaan, pesan, dan langganan.
 - Daftar berita dengan filter status dan pencarian.
 - Membuat, mengubah, menerbitkan, menyimpan sebagai draf, dan menghapus berita.
@@ -40,7 +45,7 @@ tautan dari situs publik.
 | Bahasa      | TypeScript 5.9                                         |
 | UI          | React 19.3 dan Tailwind CSS 4                          |
 | Database    | `node:sqlite` lokal dan Turso Cloud (libSQL) di Vercel |
-| Autentikasi | Kata sandi admin dan cookie sesi HMAC                  |
+| Autentikasi | Akun admin (email + scrypt), peran superuser, cookie sesi HMAC |
 | Container   | Docker multi-stage, output Next.js `standalone`         |
 | Deploy      | Vercel dengan integrasi Turso Cloud satu klik           |
 
@@ -67,10 +72,12 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │  │  │  │  ├─ page.tsx          Ringkasan
 │  │  │  │  ├─ berita/           Daftar, tambah, dan ubah berita
 │  │  │  │  ├─ produk/           Daftar, tambah, dan ubah produk
+│  │  │  │  ├─ akun/             Ganti kata sandi sendiri
+│  │  │  │  ├─ kelola-admin/     Kelola akun admin (superuser saja)
 │  │  │  │  ├─ pesan/            Pesan masuk
 │  │  │  │  └─ langganan/        Daftar email
 │  │  │  ├─ masuk/               Halaman masuk admin
-│  │  │  ├─ actions.ts           Server action login, CRUD berita, dan CRUD produk
+│  │  │  ├─ actions.ts           Server action login, CRUD berita, produk, dan admin
 │  │  │  └─ layout.tsx           Metadata admin
 │  │  ├─ actions.ts              Server action kontak dan langganan
 │  │  ├─ globals.css             Token warna, tipografi, komponen dasar
@@ -78,7 +85,7 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │  │  ├─ not-found.tsx
 │  │  └─ robots.ts
 │  ├─ components/
-│  │  ├─ admin/                  Shell admin, form berita dan produk, dialog hapus, flash
+│  │  ├─ admin/                  Shell admin, form berita/produk/admin, dialog hapus, flash
 │  │  ├─ forms/                  Formulir kontak dan langganan
 │  │  ├─ article-content.tsx     Perender isi berita (paragraf, subjudul, daftar)
 │  │  ├─ brand.tsx
@@ -89,12 +96,15 @@ Vercel memakai database Turso karena filesystem fungsi Vercel tidak persisten.
 │  │  ├─ site-footer.tsx
 │  │  └─ site-header.tsx
 │  └─ lib/
-│     ├─ auth.ts                 Cek kata sandi, tanda tangan sesi, requireAdmin
+│     ├─ admin-form.ts           Tipe, peran, dan validasi form admin
+│     ├─ admins.ts               Query akun admin, autentikasi, dan superuser pertama
+│     ├─ auth.ts                 Tanda tangan sesi, requireAdmin, requireSuperuser
 │     ├─ db.ts                   Koneksi SQLite dan pemuatan skema
 │     ├─ format.ts               Format tanggal, rupiah, waktu baca
 │     ├─ messages.ts             Query pesan dan langganan
 │     ├─ news-form.ts            Tipe dan kategori untuk form berita
 │     ├─ news.ts                 Query dan CRUD berita
+│     ├─ password.ts             Hash scrypt dan verifikasi kata sandi
 │     ├─ product-form.ts         Tipe, kategori, dan status stok produk
 │     ├─ products.ts             Query katalog dan CRUD produk
 │     ├─ seed-data.json          Data awal 13 berita dan 10 produk
@@ -134,14 +144,19 @@ npm run db:seed
 
 Salin `.env.example` menjadi `.env.local` bila ingin mengganti nilai bawaan.
 
-| Variabel               | Bawaan             | Keterangan                                                    |
-| ---------------------- | ------------------ | ------------------------------------------------------------- |
-| `ADMIN_PASSWORD`       | `nexa-admin` lokal | Kata sandi admin. Wajib diisi saat deploy Vercel              |
-| `ADMIN_SESSION_SECRET` | turunan password   | Kunci tanda tangan cookie sesi                                |
-| `DATABASE_PATH`        | `./data/nexa.db`   | Lokasi file SQLite lokal                                      |
-| `TURSO_DATABASE_URL`   | kosong             | URL database Turso. Diisi otomatis oleh integrasi Marketplace  |
-| `TURSO_AUTH_TOKEN`     | kosong             | Token Turso. Diisi otomatis oleh integrasi Marketplace         |
-| `COOKIE_SECURE`        | `false`            | Set `true` jika situs lokal diakses lewat HTTPS               |
+| Variabel               | Bawaan                 | Keterangan                                                     |
+| ---------------------- | ---------------------- | -------------------------------------------------------------- |
+| `ADMIN_EMAIL`          | `superuser@nexa.local` | Email superuser pertama. Dipakai sekali saat tabel admin kosong |
+| `ADMIN_PASSWORD`       | `nexa-admin` lokal     | Kata sandi superuser pertama. Wajib diisi saat deploy Vercel   |
+| `ADMIN_SESSION_SECRET` | turunan password       | Kunci tanda tangan cookie sesi                                 |
+| `DATABASE_PATH`        | `./data/nexa.db`       | Lokasi file SQLite lokal                                       |
+| `TURSO_DATABASE_URL`   | kosong                 | URL database Turso. Diisi otomatis oleh integrasi Marketplace   |
+| `TURSO_AUTH_TOKEN`     | kosong                 | Token Turso. Diisi otomatis oleh integrasi Marketplace          |
+| `COOKIE_SECURE`        | `false`                | Set `true` jika situs lokal diakses lewat HTTPS                |
+
+`ADMIN_EMAIL` dan `ADMIN_PASSWORD` hanya membentuk akun superuser pertama. Setelah akun itu ada,
+login memakai data di tabel `admins`, bukan nilai environment. Mengganti `ADMIN_PASSWORD` sesudahnya
+tidak mengubah kata sandi yang tersimpan; gunakan menu **Akun saya**.
 
 Next.js membaca `.env.local` otomatis. Skrip seed tidak membaca `.env.local`; bila `DATABASE_PATH`
 diganti, jalankan skrip dengan variabel yang sama di shell, misalnya
@@ -152,7 +167,7 @@ Bila `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` diisi, aplikasi memakai Turso d
 
 ## Deploy ke Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhiratazx%2FNEXA-IoT&project-name=nexa-iot&repository-name=nexa-iot&env=ADMIN_PASSWORD&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22database%22%2C%22integrationSlug%22%3A%22tursocloud%22%7D%5D)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhiratazx%2FNEXA-IoT&project-name=nexa-iot&repository-name=nexa-iot&env=ADMIN_EMAIL&env=ADMIN_PASSWORD&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22database%22%2C%22integrationSlug%22%3A%22tursocloud%22%7D%5D)
 
 Tombol di atas melakukan tiga hal dalam satu alur:
 
@@ -160,16 +175,20 @@ Tombol di atas melakukan tiga hal dalam satu alur:
 2. Membuat project Vercel dan database Turso Cloud lewat Vercel Marketplace.
 3. Menyuntikkan `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN` ke project.
 
-Saat diminta, isi `ADMIN_PASSWORD` dengan kata sandi pilihan. Vercel juga bisa meminta konfirmasi
-integrasi Turso Cloud sebelum project dibuat. Repositori sumber harus dapat diakses publik agar
-Vercel bisa menyalinnya tanpa izin tambahan.
+Saat diminta, isi `ADMIN_EMAIL` dan `ADMIN_PASSWORD` dengan akun superuser pertama. Kata sandi
+minimal 10 karakter. Vercel juga bisa meminta konfirmasi integrasi Turso Cloud sebelum project
+dibuat. Repositori sumber harus dapat diakses publik agar Vercel bisa menyalinnya tanpa izin
+tambahan.
 
 Setelah deploy selesai:
 
 - Buka `https://<nama-project>.vercel.app`.
-- Masuk admin lewat `https://<nama-project>.vercel.app/admin/masuk`.
+- Masuk admin lewat `https://<nama-project>.vercel.app/admin/masuk` memakai email dan kata sandi
+  yang tadi diisi.
 - Skema database dibuat otomatis saat permintaan pertama. Jika tabel masih kosong, 13 berita dan
   10 produk awal diisi otomatis. Proses ini idempoten dan tidak menimpa data yang sudah ada.
+- Superuser pertama juga dibuat otomatis dari `ADMIN_EMAIL` + `ADMIN_PASSWORD` saat tabel `admins`
+  masih kosong. Setelah itu, akun admin baru hanya dibuat dari panel.
 - `ADMIN_SESSION_SECRET` opsional. Bila kosong, kunci sesi diturunkan dari `ADMIN_PASSWORD`.
 
 Catatan penting untuk Vercel:
@@ -218,12 +237,45 @@ Catatan:
 ## Akses admin
 
 - URL masuk: `http://localhost:3000/admin/masuk`
-- Kata sandi bawaan: `nexa-admin`
+- Akun lokal: `superuser@nexa.local` dengan kata sandi `nexa-admin` (dari `.env.example`; ganti
+  sebelum dipakai di luar demo).
+- Login memakai email dan kata sandi akun yang tersimpan di tabel `admins`.
 - Sesi berlaku 8 jam. Setelah itu, masuk ulang.
 
 Tidak ada tautan menuju admin di header, footer, atau halaman publik mana pun. Jalur `/admin` juga
-tertutup di `robots.txt`. Ganti `ADMIN_PASSWORD` dan `ADMIN_SESSION_SECRET` sebelum dipakai di luar
-demo lokal.
+tertutup di `robots.txt`.
+
+Superuser pertama dibuat otomatis dari `ADMIN_EMAIL` + `ADMIN_PASSWORD` saat tabel `admins` masih
+kosong. `npm run db:seed` melakukan hal yang sama untuk database lokal. Penanda `__bootstrap_superuser`
+disimpan di tabel agar akun superuser yang sengaja dihapus tidak dibuat ulang pada permintaan
+berikutnya. Untuk memulai dari nol, jalankan `npm run db:reset` lalu `npm run db:seed`.
+
+Peran akun:
+
+| Peran       | Kemampuan                                                                 |
+| ----------- | ------------------------------------------------------------------------- |
+| `admin`     | Berita, produk, pesan, langganan, dan mengganti kata sandi sendiri         |
+| `superuser` | Semua kemampuan admin, ditambah membuat, mengubah, dan menghapus akun admin |
+
+Alur kelola akun admin (khusus superuser):
+
+1. Masuk sebagai superuser, buka **Kelola admin** di grup menu Akses.
+2. **Tambah admin** mengisi email, nama tampilan, peran, dan kata sandi awal (minimal 10 karakter).
+3. **Ubah** mengganti email, nama, atau peran. Email harus unik dan tidak peka huruf besar/kecil.
+4. **Atur ulang kata sandi** di tiap baris langsung mengakhiri sesi akun itu di semua perangkat.
+5. **Hapus** membuka dialog konfirmasi.
+
+Pengaman yang berlaku di server, bukan hanya di tampilan:
+
+- Semua server action kelola admin memanggil `requireSuperuser()`, sehingga admin biasa yang memanggil
+  action langsung tetap ditolak.
+- Superuser tidak bisa mengubah peran akunnya sendiri.
+- Superuser terakhir tidak bisa diturunkan perannya atau dihapus.
+- Akun tidak bisa menghapus dirinya sendiri.
+- Kata sandi disimpan sebagai hash scrypt, bukan teks biasa.
+
+Setiap akun bisa mengganti kata sandinya di **Akun saya** dengan memasukkan kata sandi lama. Sesi
+dari perangkat lain yang memakai akun itu ikut berakhir.
 
 Alur CRUD berita:
 
@@ -264,11 +316,16 @@ Alur kelola produk:
 | `/admin/produk`         | Admin   | Daftar, filter, dan cari produk      |
 | `/admin/produk/baru`    | Admin   | Formulir produk baru                 |
 | `/admin/produk/[id]`    | Admin   | Formulir ubah produk                 |
+| `/admin/akun`           | Admin   | Ganti kata sandi sendiri             |
+| `/admin/kelola-admin`   | Superuser | Daftar dan kelola akun admin       |
+| `/admin/kelola-admin/baru` | Superuser | Formulir tambah admin           |
+| `/admin/kelola-admin/[id]` | Superuser | Formulir ubah admin             |
 | `/admin/pesan`          | Admin   | Pesan dari formulir kontak           |
 | `/admin/langganan`      | Admin   | Email dari formulir langganan        |
 
 Semua halaman admin selain `/admin/masuk` dilindungi di
-`src/app/admin/(panel)/layout.tsx` melalui `requireAdmin()`.
+`src/app/admin/(panel)/layout.tsx` melalui `requireAdmin()`. Halaman kelola admin menambahkan
+`requireSuperuser()`, dan action kelola admin memeriksa hal yang sama sebelum menulis ke database.
 
 ## Database
 
@@ -277,7 +334,7 @@ Ada dua mode koneksi yang dipilih otomatis dari environment:
 - **Lokal dan Docker:** file SQLite di `data/nexa.db` lewat modul bawaan Node.js `node:sqlite`.
 - **Vercel:** Turso Cloud (libSQL) lewat `@libsql/client` dan kredensial dari integrasi Marketplace.
 
-Keduanya memakai `db/schema.sql` dan query SQL yang sama. Empat tabel didefinisikan di
+Keduanya memakai `db/schema.sql` dan query SQL yang sama. Lima tabel didefinisikan di
 `db/schema.sql`:
 
 - `news`: judul, slug unik, kategori, ringkasan, isi, gambar, penulis, status (`published` atau
@@ -286,6 +343,8 @@ Keduanya memakai `db/schema.sql` dan query SQL yang sama. Empat tabel didefinisi
   dan urutan tampil.
 - `messages`: nama, email, topik, isi pesan, dan waktu masuk.
 - `subscribers`: email unik dan waktu pendaftaran.
+- `admins`: email unik (tidak peka huruf besar/kecil), nama, hash kata sandi scrypt, peran
+  (`superuser` atau `admin`), `session_version`, waktu dibuat, dan waktu terakhir masuk.
 
 Query berita berada di `src/lib/news.ts`: `listNews`, `getNewsBySlug`, `createNews`, `updateNews`,
 dan `deleteNews`. Halaman publik hanya membaca status `published`; panel admin membaca semua status.
@@ -294,8 +353,13 @@ Slug dibuat dari judul dan diberi akhiran angka bila sudah dipakai.
 Data berita dan produk dikelola lewat panel admin. Halaman publik hanya membaca tabel `products`,
 sehingga perubahan produk langsung terlihat di katalog.
 
+Kata sandi akun di-hash dengan `scrypt` dari modul bawaan `node:crypto`, dengan salt acak per akun.
+Cookie sesi menyimpan id admin dan `session_version` di balik tanda tangan HMAC. Menaikkan
+`session_version` saat kata sandi direset membuat semua sesi lama akun itu tidak sah lagi.
+
 Di Vercel, `src/lib/seed.ts` membuat skema lalu mengisi data awal hanya jika tabel `news` atau
-`products` masih kosong. Setiap insert memakai `ON CONFLICT(slug) DO NOTHING`, sehingga aman bila
+`products` masih kosong; superuser pertama dibuat dari environment bila tabel `admins` kosong.
+Setiap insert berita dan produk memakai `ON CONFLICT(slug) DO NOTHING`, sehingga aman bila
 beberapa permintaan pertama berjalan bersamaan.
 
 ## Docker
@@ -314,10 +378,14 @@ bila memang ingin menghubungkan kontainer ke database Turso.
 Nilai bawaan bisa diganti lewat file `.env` di folder proyek sebelum menjalankan Compose:
 
 ```dotenv
+ADMIN_EMAIL=superuser@nexa.local
 ADMIN_PASSWORD=ganti-kata-sandi-ini
 ADMIN_SESSION_SECRET=ganti-dengan-string-acak-yang-panjang
 COOKIE_SECURE=false
 ```
+
+Akun superuser dibuat sekali saat volume data masih kosong. Untuk memakai akun lain, hapus volume
+dengan `docker compose down -v` sebelum menjalankan ulang, atau tambahkan akun lewat panel.
 
 Hentikan kontainer:
 
@@ -354,8 +422,9 @@ output `standalone`. Build membutuhkan koneksi internet untuk mengunduh dependen
 - Semua tanggal dan waktu ditampilkan dalam WITA (`Asia/Makassar`, UTC+8), termasuk input tanggal
   terbit di panel admin.
 - Formulir kontak dan langganan hanya menyimpan data ke database. Tidak ada email notifikasi.
-- Autentikasi admin memakai satu kata sandi, bukan akun multi-pengguna. Panel ini untuk demonstrasi,
-  bukan untuk produksi tanpa penguatan tambahan seperti rate limit dan pengelolaan rahasia.
+- Autentikasi admin memakai akun email dan kata sandi per pengguna dengan peran superuser dan admin.
+  Tetap belum ada rate limit login, verifikasi email, dan alur lupa kata sandi mandiri; pemulihan
+  dilakukan superuser. Jangan pakai untuk produksi tanpa penguatan itu.
 - Situs memakai `force-dynamic` pada halaman yang membaca database, sehingga perubahan admin
   langsung terlihat saat halaman dimuat ulang.
 
