@@ -56,10 +56,21 @@ export function envSource(env, name) {
   );
 }
 
+/** DATABASE_URL standar, lalu POSTGRES_URL. Prefix seperti NEXA_DATABASE_URL ikut dikenali. */
+export function databaseUrl(env) {
+  return findEnv(env, "DATABASE_URL") || findEnv(env, "POSTGRES_URL");
+}
+
+export function databaseSource(env) {
+  return envSource(env, "DATABASE_URL") !== "(tidak ada)"
+    ? envSource(env, "DATABASE_URL")
+    : envSource(env, "POSTGRES_URL");
+}
+
 export function hostOf(url) {
   try {
-    return new URL(url.replace(/^libsql:/, "https:")).host;
+    return new URL(url).host;
   } catch {
-    return url;
+    return url.replace(/:[^:@/]+@/, ":***@");
   }
 }

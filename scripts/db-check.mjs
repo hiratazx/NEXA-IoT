@@ -1,123 +1,90 @@
-// Diagnosa database: Turso bila kredensial tersedia, jika tidak file SQLite lokal.
-import { mkdirSync } from "node:fs";
+// Diagnosa database Postgres: daftar tabel, jumlah baris, dan petunjuk bila belum siap.
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { envSource, findEnv, hostOf, loadEnv } from "./env.mjs";
+import { databaseSource, databaseUrl, hostOf, loadEnv } from "./env.mjs";
+import { connect } from "./pg.mjs";
 
 const TABLES = ["news", "products", "messages", "subscribers", "admins"];
+const NOT_MARKER = "email NOT LIKE '\\_\\_%'";
 
 const env = loadEnv();
-const url = findEnv(env, "TURSO_DATABASE_URL");
-const token = findEnv(env, "TURSO_AUTH_TOKEN");
-const localPath = env.DATABASE_PATH || path.join(process.cwd(), "data", "nexa.db");
-
-function mask(value) {
-  if (!value) return "(kosong)";
-  if (value.length <= 12) return `${value.slice(0, 3)}…`;
-  return `${value.slice(0, 10)}…${value.slice(-4)} (${value.length} karakter)`;
-}
+const url = databaseUrl(env);
 
 function envFileHint() {
   return existsSync(path.join(process.cwd(), ".env.local"))
-    ? "NEXA_TURSO_DATABASE_URL / NEXA_TURSO_AUTH_TOKEN tidak ada di .env.local."
-    : "Buat .env.local berisi NEXA_TURSO_DATABASE_URL dan NEXA_TURSO_AUTH_TOKEN dari Vercel.";
+    ? "DATABASE_URL tidak ada di .env.local."
+    : "Buat .env.local berisi DATABASE_URL dari dashboard Postgres (Aiven → Overview → Quick connect).";
 }
 
-async function checkRemote() {
-  const { createClient } = await import("@libsql/client/web");
-  console.log("Mode        : Turso (remote)");
-  console.log(`Host        : ${hostOf(url)}`);
-  console.log(`URL dari    : ${envSource(env, "TURSO_DATABASE_URL")}`);
-  console.log(`Token       : ${mask(token)} (dari ${envSource(env, "TURSO_AUTH_TOKEN")})`);
+if (!url) {
+  console.error("Diagnosa database NEXA\n");
+  console.error("DATABASE_URL tidak ditemukan.");
+  console.error(envFileHint());
+  process.exit(1);
+}
 
-  const client = createClient({ url, authToken: token, intMode: "number" });
+let client;
+let exitCode = 0;
 
-  const tables = await client.execute(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+console.log("Diagnosa database NEXA\n");
+console.log("Mode        : Postgres (TCP)");
+console.log(`Host        : ${hostOf(url)}`);
+console.log(`URL dari    : ${databaseSource(env)}`);
+
+try {
+  client = await connect(url);
+
+  const tables = await client.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
   );
-  const names = tables.rows.map((row) => String(row.name));
+  const names = tables.rows.map((row) => String(row.table_name));
   console.log(`\nTabel di database ini (${names.length}): ${names.join(", ") || "(tidak ada)"}`);
 
   const missing = TABLES.filter((name) => !names.includes(name));
   if (missing.length > 0) {
     console.log(`Tabel aplikasi yang belum ada: ${missing.join(", ")}`);
-    console.log(
-      "\nKESIMPULAN: database ini belum punya skema aplikasi.\n" +
-        "Jalankan: npm run db:fill",
-    );
-    return 1;
-  }
-
-  console.log("\nJumlah baris:");
-  let total = 0;
-  for (const name of TABLES) {
-    const result = await client.execute(`SELECT COUNT(*) AS total FROM ${name}`);
-    const count = Number(result.rows[0]?.total ?? 0);
-    total += count;
-    console.log(`  ${name.padEnd(12)} ${count}`);
-  }
-
-  if (total === 0) {
-    console.log("\nKESIMPULAN: skema ada tapi data kosong. Jalankan: npm run db:fill");
-    return 1;
-  }
-
-  console.log(`\nKESIMPULAN: database Turso terisi (${total} baris).`);
-  return 0;
-}
-
-async function checkLocal() {
-  const { DatabaseSync } = await import("node:sqlite");
-
-  console.log("Mode        : SQLite lokal (TURSO_* tidak ditemukan)");
-  console.log(`File        : ${localPath}`);
-  console.log(`Peringatan  : ${envFileHint()}`);
-  console.log("              Angka di bawah TIDAK mencerminkan isi Turso.");
-
-  mkdirSync(path.dirname(localPath), { recursive: true });
-  const db = new DatabaseSync(localPath);
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all()
-    .map((row) => String(row.name));
-  console.log(`\nTabel (${tables.length}): ${tables.join(", ") || "(tidak ada)"}`);
-
-  let total = 0;
-  if (tables.length > 0) {
+    console.log("\nKESIMPULAN: database ini belum punya skema aplikasi.");
+    console.log("Jalankan: npm run db:seed");
+    exitCode = 1;
+  } else {
     console.log("\nJumlah baris:");
+    let total = 0;
     for (const name of TABLES) {
-      if (!tables.includes(name)) continue;
-      const count = Number(db.prepare(`SELECT COUNT(*) AS total FROM ${name}`).get().total);
+      const countSql =
+        name === "admins"
+          ? `SELECT COUNT(*) AS total FROM admins WHERE ${NOT_MARKER}`
+          : `SELECT COUNT(*) AS total FROM ${name}`;
+      const result = await client.query(countSql);
+      const count = Number(result.rows[0]?.total ?? 0);
       total += count;
       console.log(`  ${name.padEnd(12)} ${count}`);
     }
-  }
 
-  const missingLocal = TABLES.filter((name) => !tables.includes(name));
-  if (missingLocal.length > 0) {
-    console.log(`\nTabel yang belum ada di file lokal: ${missingLocal.join(", ")}`);
-    console.log("Jalankan: npm run db:seed");
+    if (total === 0) {
+      console.log("\nKESIMPULAN: skema ada tapi data kosong. Jalankan: npm run db:seed");
+      exitCode = 1;
+    } else {
+      console.log(`\nKESIMPULAN: database terisi (${total} baris, penanda bootstrap tidak dihitung).`);
+    }
   }
-
-  if (total === 0) {
-    console.log("\nKESIMPULAN: database lokal masih kosong. Jalankan: npm run db:seed");
-    return 1;
-  }
-  console.log(`\nKESIMPULAN: database lokal terisi (${total} baris).`);
-  return 0;
-}
-
-console.log("Diagnosa database NEXA\n");
-try {
-  const code = url && token ? await checkRemote() : await checkLocal();
-  process.exit(code);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
+  const code = error && typeof error === "object" && "code" in error ? error.code : "";
   console.error("\nGAGAL:", message);
-  if (/401|403|UNAUTHORIZED|FORBIDDEN/i.test(message)) {
-    console.error("Token ditolak. Salin ulang dari database yang sama, atau buat token baru di Turso.");
-  } else if (/404|DNS|ENOTFOUND/i.test(message)) {
-    console.error("Host tidak ditemukan. Periksa URL; mungkin database sudah dihapus.");
+  if (code === "28P01" || /password|authentication/i.test(message)) {
+    console.error("Kata sandi ditolak. Salin ulang connection string dari dashboard Aiven.");
+  } else if (code === "3D000" || /database .* does not exist/i.test(message)) {
+    console.error("Database tidak ditemukan. Periksa nama database di akhir connection string.");
+  } else if (/ENOTFOUND|getaddrinfo/i.test(message)) {
+    console.error("Host tidak ditemukan. Periksa connection string; service mungkin dihapus.");
+  } else if (/self.signed|certificate|SSL/i.test(message)) {
+    console.error("TLS gagal. Pastikan connection string memakai sslmode=require.");
+  } else if (/ETIMEDOUT|ECONN|timeout/i.test(message)) {
+    console.error("Server tidak menjawab. Periksa port dan status service di dashboard Aiven.");
   }
-  process.exit(1);
+  exitCode = 1;
+} finally {
+  if (client) await client.end().catch(() => {});
 }
+
+process.exit(exitCode);
