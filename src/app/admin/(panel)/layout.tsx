@@ -7,7 +7,7 @@ import { getProductCount } from "@/lib/products";
 export const dynamic = "force-dynamic";
 
 export default async function AdminPanelLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin();
+  const session = await requireAdmin();
   const [news, inbox, products] = await Promise.all([
     getNewsStats(),
     getInboxStats(),
@@ -15,7 +15,14 @@ export default async function AdminPanelLayout({ children }: { children: React.R
   ]);
 
   return (
-    <AdminShell counts={{ news: news.total, products, inbox: inbox.messages }}>
+    <AdminShell
+      counts={{ news: news.total, products, inbox: inbox.messages }}
+      viewer={{
+        name: session.admin.name,
+        email: session.admin.email,
+        role: session.admin.role,
+      }}
+    >
       {children}
     </AdminShell>
   );

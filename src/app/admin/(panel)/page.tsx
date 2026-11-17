@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StatusPill } from "@/components/admin/status-pill";
-import { ArrowRightIcon, MailIcon, PencilIcon, PlusIcon } from "@/components/icons";
+import { ArrowRightIcon, AlertIcon, MailIcon, PencilIcon, PlusIcon } from "@/components/icons";
+import { requireAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { getInboxStats, listMessages } from "@/lib/messages";
 import { getNewsStats, listNews } from "@/lib/news";
@@ -13,7 +14,11 @@ export const metadata: Metadata = {
   title: "Ringkasan",
 };
 
-export default async function AdminDashboardPage() {
+type SearchParams = Promise<{ error?: string }>;
+
+export default async function AdminDashboardPage({ searchParams }: { searchParams: SearchParams }) {
+  const session = await requireAdmin();
+  const { error } = await searchParams;
   const [stats, inbox, productCount, recentNews, recentMessages] = await Promise.all([
     getNewsStats(),
     getInboxStats(),
@@ -77,6 +82,16 @@ export default async function AdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {error === "superuser-saja" && (
+        <div
+          role="alert"
+          className="mt-5 flex items-start gap-2 border border-[#8c2410]/30 bg-[#8c2410]/5 p-3 text-sm text-[#8c2410]"
+        >
+          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Halaman kelola admin hanya bisa dibuka oleh akun superuser.</span>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((card) => (
@@ -225,6 +240,26 @@ export default async function AdminDashboardPage() {
               </Link>
             </div>
           )}
+
+          <section className="border border-line bg-cream p-4">
+            <p className="text-xs font-semibold text-copper">Akun</p>
+            <p className="mt-1.5 break-all text-sm font-semibold">{session.admin.email}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {session.isSuperuser
+                ? "Anda masuk sebagai superuser dan bisa mengelola akun admin lain."
+                : "Anda masuk sebagai admin. Akun baru hanya bisa dibuat superuser."}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/admin/akun" className="btn btn-secondary btn-sm">
+                Akun saya
+              </Link>
+              {session.isSuperuser && (
+                <Link href="/admin/kelola-admin" className="btn btn-secondary btn-sm">
+                  Kelola admin
+                </Link>
+              )}
+            </div>
+          </section>
         </div>
       </div>
 

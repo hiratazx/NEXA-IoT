@@ -1,6 +1,6 @@
 import { AlertIcon, CheckIcon } from "@/components/icons";
 
-type Entity = "berita" | "produk";
+type Entity = "berita" | "produk" | "admin";
 
 const messages: Record<Entity, Record<string, string>> = {
   berita: {
@@ -13,6 +13,12 @@ const messages: Record<Entity, Record<string, string>> = {
     diperbarui: "Perubahan produk berhasil disimpan.",
     dihapus: "Produk berhasil dihapus.",
   },
+  admin: {
+    dibuat: "Akun admin baru berhasil dibuat.",
+    diperbarui: "Perubahan akun admin berhasil disimpan.",
+    dihapus: "Akun admin berhasil dihapus.",
+    "kata-sandi": "Kata sandi akun berhasil diatur ulang.",
+  },
 };
 
 const errors: Record<Entity, Record<string, string>> = {
@@ -21,6 +27,12 @@ const errors: Record<Entity, Record<string, string>> = {
   },
   produk: {
     "tidak-ditemukan": "Produk yang diminta tidak ditemukan. Mungkin sudah dihapus.",
+  },
+  admin: {
+    "tidak-ditemukan": "Akun yang diminta tidak ditemukan. Mungkin sudah dihapus.",
+    "akun-sendiri": "Anda tidak bisa menghapus akun yang sedang dipakai.",
+    "superuser-terakhir":
+      "Superuser terakhir tidak bisa dihapus. Angkat superuser lain terlebih dahulu.",
   },
 };
 

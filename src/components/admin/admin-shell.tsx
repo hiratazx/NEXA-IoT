@@ -9,25 +9,35 @@ import { CloseIcon, MenuIcon } from "@/components/icons";
 
 type Counts = { news: number; products: number; inbox: number };
 
-const groups = [
+type NavItem = { href: string; label: string; count: keyof Counts | null };
+
+const groups: { label: string; items: NavItem[] }[] = [
   {
     label: "Konten",
     items: [
       { href: "/admin", label: "Ringkasan", count: null },
-      { href: "/admin/berita", label: "Berita", count: "news" as const },
+      { href: "/admin/berita", label: "Berita", count: "news" },
       { href: "/admin/berita/baru", label: "Tulis berita", count: null },
-      { href: "/admin/produk", label: "Produk", count: "products" as const },
+      { href: "/admin/produk", label: "Produk", count: "products" },
       { href: "/admin/produk/baru", label: "Tambah produk", count: null },
     ],
   },
   {
     label: "Interaksi",
     items: [
-      { href: "/admin/pesan", label: "Pesan", count: "inbox" as const },
+      { href: "/admin/pesan", label: "Pesan", count: "inbox" },
       { href: "/admin/langganan", label: "Langganan", count: null },
     ],
   },
 ];
+
+const superuserGroup: { label: string; items: NavItem[] } = {
+  label: "Akses",
+  items: [
+    { href: "/admin/kelola-admin", label: "Kelola admin", count: null },
+    { href: "/admin/akun", label: "Akun saya", count: null },
+  ],
+};
 
 function isActive(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin";
@@ -40,18 +50,24 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+type Viewer = { name: string; email: string; role: string };
+
 function AdminNav({
   counts,
+  viewer,
   onNavigate,
 }: {
   counts: Counts;
+  viewer: Viewer;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const visibleGroups =
+    viewer.role === "superuser" ? [...groups, superuserGroup] : groups;
 
   return (
     <nav aria-label="Navigasi admin" className="flex flex-col gap-6">
-      {groups.map((group) => (
+      {visibleGroups.map((group) => (
         <div key={group.label}>
           <p className="px-3 text-[0.68rem] font-medium text-paper/45">{group.label}</p>
           <ul className="mt-2 space-y-1">
@@ -99,9 +115,11 @@ function AdminNav({
 
 export function AdminShell({
   counts,
+  viewer,
   children,
 }: {
   counts: Counts;
+  viewer: Viewer;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -149,10 +167,17 @@ export function AdminShell({
         </div>
 
         <div className="flex-1 overflow-y-auto p-3">
-          <AdminNav counts={counts} />
+          <AdminNav counts={counts} viewer={viewer} />
         </div>
 
         <div className="border-t border-paper/10 p-3">
+          <div className="mb-2 px-3 py-2">
+            <p className="truncate text-sm font-semibold">{viewer.name || viewer.email}</p>
+            <p className="mt-0.5 truncate text-[0.7rem] text-paper/50">{viewer.email}</p>
+            <p className="mt-1 text-[0.62rem] font-medium tracking-[0.08em] text-paper/40">
+              {viewer.role === "superuser" ? "SUPERUSER" : "ADMIN"}
+            </p>
+          </div>
           <Link
             href="/"
             target="_blank"
@@ -211,9 +236,16 @@ export function AdminShell({
             </button>
           </div>
           <div className="overflow-y-auto p-3">
-            <AdminNav counts={counts} onNavigate={closeMenu} />
+            <AdminNav counts={counts} viewer={viewer} onNavigate={closeMenu} />
           </div>
           <div className="absolute inset-x-0 bottom-0 border-t border-paper/10 p-3">
+            <div className="mb-2 px-3 py-2">
+              <p className="truncate text-sm font-semibold">{viewer.name || viewer.email}</p>
+              <p className="mt-0.5 truncate text-[0.7rem] text-paper/50">{viewer.email}</p>
+              <p className="mt-1 text-[0.62rem] font-medium tracking-[0.08em] text-paper/40">
+                {viewer.role === "superuser" ? "SUPERUSER" : "ADMIN"}
+              </p>
+            </div>
             <Link
               href="/"
               target="_blank"

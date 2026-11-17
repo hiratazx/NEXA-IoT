@@ -22,8 +22,31 @@ export function LoginForm() {
       )}
 
       <div>
+        <label htmlFor="admin-email" className="field-label">
+          Email admin
+        </label>
+        <input
+          id="admin-email"
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="username"
+          defaultValue={state?.email ?? ""}
+          className="field-input"
+          aria-invalid={state?.fieldErrors?.email ? true : undefined}
+          aria-describedby={state?.fieldErrors?.email ? "admin-email-error" : undefined}
+          required
+        />
+        {state?.fieldErrors?.email && (
+          <p id="admin-email-error" className="field-error">
+            {state.fieldErrors.email}
+          </p>
+        )}
+      </div>
+
+      <div>
         <label htmlFor="admin-password" className="field-label">
-          Kata sandi admin
+          Kata sandi
         </label>
         <div className="flex">
           <input
@@ -32,7 +55,10 @@ export function LoginForm() {
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             className="field-input rounded-r-none"
-            aria-describedby="admin-password-hint"
+            aria-invalid={state?.fieldErrors?.password ? true : undefined}
+            aria-describedby={
+              state?.fieldErrors?.password ? "admin-password-error" : "admin-password-hint"
+            }
             required
           />
           <button
@@ -44,9 +70,15 @@ export function LoginForm() {
             {showPassword ? "Sembunyikan" : "Tampilkan"}
           </button>
         </div>
-        <p id="admin-password-hint" className="field-hint">
-          Sesi disimpan di cookie httpOnly dan berakhir setelah 8 jam.
-        </p>
+        {state?.fieldErrors?.password ? (
+          <p id="admin-password-error" className="field-error">
+            {state.fieldErrors.password}
+          </p>
+        ) : (
+          <p id="admin-password-hint" className="field-hint">
+            Sesi disimpan di cookie httpOnly dan berakhir setelah 8 jam.
+          </p>
+        )}
       </div>
 
       <button type="submit" className="btn btn-primary w-full" disabled={pending}>
